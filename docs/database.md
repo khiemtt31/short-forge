@@ -1,0 +1,49 @@
+# Supabase database and storage
+
+## Apply the migrations
+
+Use a fresh development project first. In Supabase's SQL editor, run these complete files in order:
+
+1. `supabase/migrations/202611070001_initial.sql` — workspace, owner authorization, runs, notifications, private bucket, and OAuth audience hook.
+2. `supabase/migrations/202611070002_companion_uploads.sql` — run-bound upload ledger and atomic archival operations.
+
+Keep both applied migrations in Git. If using Supabase CLI, link the intended project and inspect the pending diff before `supabase db push`; never use a reset command on production data.
+
+The migrations create the application tables, indexes, authorization helpers, revision/run operations, private storage bucket/policies, custom OAuth audience hook, and companion upload operations. Local unit tests cannot prove that it has been applied to your project.
+
+## Data model
+
+| Entity                                  | Persistent role                                                                                                                                |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workspaces`                            | One owner document containing schema-versioned channel, characters, resources, episodes, and templates; integer revision for optimistic saves  |
+| `production_runs`                       | Immutable brief snapshot, episode reference, status, reported progress/message, real result links, timestamps                                  |
+| `notifications`                         | Owner-scoped production outcome messages and read state                                                                                        |
+| `production_uploads`                    | Server-only owner/run-bound upload ledger with exact path, expected bytes/MIME, expiration, finalized/discarded state, and durable resource ID |
+| `shortforge_auth_config`                | Server/admin-only singleton containing the allowed owner email and exact MCP resource audience                                                 |
+| `storage.objects` / `shortforge-assets` | Private original resource files under owner-specific paths                                                                                     |
+
+Workspace imports are validated against `src/lib/domain.ts`. Duplicate identifiers, invalid references, malformed timelines, and unsafe URLs are rejected. Deleting an attached resource must remove its character/episode/template references. Import/export covers metadata, not file binaries, account credentials, run history, or OAuth tokens.
+
+## Authorization
+
+RLS permits the normal owner session to operate only on its own rows. Its verified account email must also match the database owner configuration, protecting raw API access independently of the web app. Browser policies reject OAuth client tokens (`client_id`) so a companion grant cannot become generic database/storage access. The MCP endpoint verifies the token, audience, and owner before using privileged, user-scoped helpers. Secret keys must stay server-side.
+
+Before the first cloud login, configure the owner in the SQL editor. The email must match `OWNER_EMAIL`. Use `null` for `companion_resource` until the stable HTTPS origin is known:
+
+```sql
+insert into public.shortforge_auth_config (id, owner_email, companion_resource)
+values (true, 'YOUR-OWNER-EMAIL', null)
+on conflict (id) do update
+set owner_email = excluded.owner_email,
+    companion_resource = excluded.companion_resource;
+```
+
+Replace the owner-email placeholder before execution. Database access fails closed without this row. For the companion, set `companion_resource` to the real HTTPS origin plus `/api/mcp`, use asymmetric ES256 or RS256 signing keys, and enable `public.custom_access_token_hook` in Supabase Auth Hooks. For OAuth client tokens, this adds the exact MCP resource to the audience. The hook/configuration is restricted to the authentication service and server administrators. Normal Google owner login remains a different path. [Companion setup](companion.md) explains the remaining steps.
+
+## Files and limits
+
+`shortforge-assets` is private and limited to 100 MiB per file. Request an authorized upload target, upload directly to Supabase Storage, then save the resource metadata. This avoids sending large files through a Vercel API request. Download URLs are short-lived and regenerated after owner authorization. Result records can retain a durable `resourceId`; `/api/resources/:id/open` resolves that current resource and issues a fresh private link when opened. Link-only resources remain external.
+
+For companion files, preparation records an owner/run-bound path and a retry-safe request ID. Finalization checks the actual Storage object metadata against the expected byte size and MIME type, appends the resource to the latest workspace under a database lock, links it to the episode if present, and increments the revision. Identical retries return the existing resource; a retry never restores a resource the creator deleted. Draft editors with an older revision receive a conflict instead of overwriting the archive. Discarding tombstones an unfinalized upload before cleanup so a racing finalization cannot attach deleted bytes.
+
+An interrupted upload can leave an unreferenced object. Review orphaned objects against workspace resource paths and the upload ledger before removing them. Signed upload capabilities last two hours; discarding a ledger entry does not revoke a capability already issued. There is no automatic orphan-cleanup job. Follow the wait-and-review procedure in [operations](operations.md#pending-and-orphaned-upload-cleanup). A workspace JSON export is not a storage backup; retain original media separately. [Operations](operations.md) covers backup and recovery.

@@ -1,0 +1,1077 @@
+"use client";
+
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import {
+  ArrowDownToLine,
+  ArrowRight,
+  Bell,
+  BookOpen,
+  Check,
+  ChevronRight,
+  Clapperboard,
+  Command,
+  FlaskConical,
+  FolderOpen,
+  LayoutDashboard,
+  Lightbulb,
+  LogOut,
+  Menu,
+  Plus,
+  Radio,
+  RefreshCw,
+  Settings2,
+  Sparkles,
+  Users,
+  X,
+} from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import Link from "next/link";
+import { StudioProvider, useStudio } from "@/lib/client/studio-provider";
+import { createEpisode, type Episode } from "@/lib/domain";
+import {
+  Button,
+  Dialog,
+  EmptyState,
+  ErrorMessage,
+  Field,
+  Loading,
+  SectionHeading,
+  SelectField,
+  Status,
+  errorText,
+  type Notify,
+} from "./ui";
+import { EpisodeEditor, Ideas } from "./episodes";
+import { Characters, Resources, Templates } from "./library";
+import { Production, Settings } from "./production-settings";
+
+type View =
+  | "overview"
+  | "ideas"
+  | "resources"
+  | "characters"
+  | "production"
+  | "templates"
+  | "settings";
+const navigation: {
+  id: View;
+  label: string;
+  icon: typeof LayoutDashboard;
+  group: string;
+}[] = [
+  {
+    id: "overview",
+    label: "Overview",
+    icon: LayoutDashboard,
+    group: "WORKSPACE",
+  },
+  {
+    id: "ideas",
+    label: "Ideas & episodes",
+    icon: Lightbulb,
+    group: "WORKSPACE",
+  },
+  {
+    id: "resources",
+    label: "Resource library",
+    icon: FolderOpen,
+    group: "WORKSPACE",
+  },
+  {
+    id: "characters",
+    label: "Character bible",
+    icon: Users,
+    group: "WORKSPACE",
+  },
+  {
+    id: "production",
+    label: "Production",
+    icon: Clapperboard,
+    group: "CREATE",
+  },
+  { id: "templates", label: "Templates", icon: BookOpen, group: "CREATE" },
+  {
+    id: "settings",
+    label: "Channel & settings",
+    icon: Settings2,
+    group: "STUDIO",
+  },
+];
+
+export function ShortForge({ demo = false }: { demo?: boolean }) {
+  return (
+    <StudioProvider mode={demo ? "demo" : undefined}>
+      <StudioApp />
+    </StudioProvider>
+  );
+}
+
+function StudioApp() {
+  const studio = useStudio();
+  const [view, setView] = useState<View>("overview");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const sidebarRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!mobileMenu) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const surface = document.querySelector<HTMLElement>(".sf-workspace");
+    if (surface) surface.inert = true;
+    const focusable = () =>
+      Array.from(
+        sidebarRef.current?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled),a[href],[tabindex="0"]',
+        ) ?? [],
+      ).filter((item) => item.getClientRects().length > 0);
+    focusable()[0]?.focus();
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMobileMenu(false);
+      }
+      if (event.key !== "Tab") return;
+      const elements = focusable();
+      const first = elements[0];
+      const last = elements.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    const breakpoint = window.matchMedia("(max-width:760px)");
+    const resize = () => {
+      if (!breakpoint.matches) setMobileMenu(false);
+    };
+    document.addEventListener("keydown", keydown);
+    breakpoint.addEventListener("change", resize);
+    return () => {
+      if (surface) surface.inert = false;
+      document.removeEventListener("keydown", keydown);
+      breakpoint.removeEventListener("change", resize);
+      previous?.focus();
+    };
+  }, [mobileMenu]);
+  const [newEpisode, setNewEpisode] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [toast, setToast] = useState<{
+    message: string;
+    kind: "success" | "error";
+  } | null>(null);
+  const notify: Notify = (message, kind = "success") => {
+    setToast({ message, kind });
+  };
+  const navigate = (next: View) => {
+    if (
+      dirty &&
+      !window.confirm("You have unsaved changes. Leave without saving?")
+    )
+      return;
+    setDirty(false);
+    setSelectedId(null);
+    setView(next);
+    setMobileMenu(false);
+  };
+  const openEpisode = (episode: Episode) => {
+    if (dirty && !window.confirm("Leave your unsaved changes?")) return;
+    setDirty(false);
+    setSelectedId(episode.id);
+    setView("ideas");
+  };
+  const unread = studio.notifications.filter((item) => !item.read).length;
+  const selected = studio.workspace.episodes.find(
+    (episode) => episode.id === selectedId,
+  );
+  const busy = studio.isSaving;
+  if (studio.isLoading)
+    return (
+      <div className="studio-loading">
+        <Brand />
+        <Loading />
+      </div>
+    );
+  if (studio.mode === "cloud" && !studio.user)
+    return (
+      <Welcome
+        configured={studio.configured}
+        error={studio.error}
+        signIn={studio.signIn}
+      />
+    );
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="sf-studio">
+        <a className="skip-link" href="#main-content">
+          Skip to content
+        </a>
+        {mobileMenu && (
+          <button
+            className="mobile-overlay"
+            aria-label="Close navigation"
+            onClick={() => setMobileMenu(false)}
+          />
+        )}
+        <aside
+          ref={sidebarRef}
+          id="studio-navigation"
+          className={`sf-sidebar ${mobileMenu ? "is-open" : ""}`}
+          aria-label="Main navigation"
+        >
+          <div className="sidebar-brand">
+            <Brand
+              onNavigate={(event) => {
+                event.preventDefault();
+                navigate("overview");
+              }}
+            />
+            <Button
+              className="mobile-only"
+              isIconOnly
+              variant="ghost"
+              aria-label="Close navigation"
+              onPress={() => setMobileMenu(false)}
+            >
+              <X size={19} />
+            </Button>
+          </div>
+          <div className="channel-switch">
+            <div className="channel-avatar">
+              op
+              <span />
+            </div>
+            <div>
+              <strong>{studio.workspace.channel.name}</strong>
+              <span>Your creative workspace</span>
+            </div>
+            <ChevronRight size={15} />
+          </div>
+          <nav>
+            {navigation.map((item, index) => (
+              <div key={item.id}>
+                {(index === 0 ||
+                  item.group !== navigation[index - 1].group) && (
+                  <span className="nav-group">{item.group}</span>
+                )}
+                <button
+                  className={`nav-item ${view === item.id ? "active" : ""}`}
+                  onClick={() => navigate(item.id)}
+                  aria-current={view === item.id ? "page" : undefined}
+                >
+                  <item.icon size={18} strokeWidth={1.65} />
+                  <span>{item.label}</span>
+                  {item.id === "production" &&
+                    studio.runs.some((run) =>
+                      ["queued", "in_progress"].includes(run.status),
+                    ) && <i className="live-dot" />}
+                </button>
+              </div>
+            ))}
+          </nav>
+          <div className="sidebar-bottom">
+            <div className="studio-note">
+              <Sparkles size={18} />
+              <strong>
+                A little chaos.
+                <br />A great Short.
+              </strong>
+              <p>Your next good idea belongs here.</p>
+            </div>
+            <div className="account">
+              <div className="account-avatar">
+                {studio.user?.email.slice(0, 1).toUpperCase() || "Y"}
+              </div>
+              <div>
+                <strong>
+                  {studio.mode === "demo"
+                    ? "Explore the studio"
+                    : "Your personal studio"}
+                </strong>
+                <span>
+                  {studio.mode === "demo"
+                    ? "Local demo workspace"
+                    : studio.user?.email}
+                </span>
+              </div>
+              {studio.user && (
+                <Button
+                  isIconOnly
+                  variant="ghost"
+                  aria-label="Sign out"
+                  onPress={() => {
+                    if (
+                      dirty &&
+                      !window.confirm(
+                        "Leave your unsaved changes and sign out?",
+                      )
+                    )
+                      return;
+                    void studio
+                      .signOut()
+                      .catch((error) => notify(errorText(error), "error"));
+                  }}
+                >
+                  <LogOut size={16} />
+                </Button>
+              )}
+            </div>
+          </div>
+        </aside>
+        <div className="sf-workspace">
+          <header className="sf-topbar">
+            <div className="breadcrumb">
+              <Button
+                className="mobile-only"
+                isIconOnly
+                variant="ghost"
+                aria-label="Open navigation"
+                aria-expanded={mobileMenu}
+                aria-controls="studio-navigation"
+                onPress={() => setMobileMenu(true)}
+              >
+                <Menu size={20} />
+              </Button>
+              <span>Workspace</span>
+              <ChevronRight size={13} />
+              <strong>
+                {selected
+                  ? "Episode studio"
+                  : navigation.find((item) => item.id === view)?.label}
+              </strong>
+            </div>
+            <div className="topbar-actions">
+              <span className={`save-indicator ${busy ? "saving" : ""}`}>
+                <i />
+                {busy
+                  ? "Saving…"
+                  : studio.mode === "demo"
+                    ? "Saved on this device"
+                    : "Cloud workspace"}
+              </span>
+              <Button
+                variant="ghost"
+                isIconOnly
+                aria-label="Refresh workspace"
+                onPress={() => {
+                  if (dirty) {
+                    notify(
+                      "Save your episode changes before refreshing.",
+                      "error",
+                    );
+                    return;
+                  }
+                  void studio
+                    .refresh()
+                    .catch((error) => notify(errorText(error), "error"));
+                }}
+              >
+                <RefreshCw size={17} />
+              </Button>
+              <Button
+                variant="ghost"
+                isIconOnly
+                aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
+                onPress={() => setShowNotifications(true)}
+              >
+                <Bell size={18} />
+                {unread > 0 && <span className="notification-dot" />}
+              </Button>
+            </div>
+          </header>
+          {studio.mode === "demo" && (
+            <div className="demo-banner">
+              <FlaskConical size={15} />
+              <span>
+                <strong>Demo studio.</strong> Sample content and your edits stay
+                in this browser. Cloud uploads and companion tools require
+                setup.
+              </span>
+              <Link
+                href="/"
+                onClick={(event) => {
+                  if (
+                    dirty &&
+                    !window.confirm(
+                      "Leave your unsaved changes and open your workspace?",
+                    )
+                  )
+                    event.preventDefault();
+                }}
+              >
+                Go to your workspace <ArrowRight size={13} />
+              </Link>
+            </div>
+          )}
+          {studio.error && (
+            <div className="global-error" role="alert">
+              <span>{studio.error}</span>
+              <Button
+                variant="ghost"
+                isIconOnly
+                aria-label="Dismiss error"
+                onPress={studio.clearError}
+              >
+                <X size={16} />
+              </Button>
+            </div>
+          )}
+          <main id="main-content" className="sf-main" tabIndex={-1}>
+            <AnimatePresence mode="wait">
+              <motion.div
+                className="view-content"
+                key={selectedId || view}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+              >
+                {selected ? (
+                  <EpisodeEditor
+                    key={`${selected.id}:${selected.updatedAt}`}
+                    episode={selected}
+                    onClose={() => navigate("ideas")}
+                    onDirtyChange={setDirty}
+                    notify={notify}
+                    onProduction={() => navigate("production")}
+                  />
+                ) : (
+                  <>
+                    {view === "overview" && (
+                      <Overview
+                        onNew={() => setNewEpisode(true)}
+                        onView={navigate}
+                        onEpisode={openEpisode}
+                      />
+                    )}
+                    {view === "ideas" && (
+                      <Ideas
+                        onNew={() => setNewEpisode(true)}
+                        onOpen={openEpisode}
+                        notify={notify}
+                      />
+                    )}
+                    {view === "resources" && <Resources notify={notify} />}
+                    {view === "characters" && <Characters notify={notify} />}
+                    {view === "templates" && (
+                      <Templates notify={notify} onOpen={openEpisode} />
+                    )}
+                    {view === "production" && (
+                      <Production notify={notify} onOpen={openEpisode} />
+                    )}
+                    {view === "settings" && (
+                      <Settings
+                        key={studio.revision}
+                        notify={notify}
+                        onDirtyChange={setDirty}
+                      />
+                    )}
+                  </>
+                )}
+              </motion.div>
+            </AnimatePresence>
+            <footer className="studio-footer">
+              <span>
+                ShortForge <i /> Built for the spark, and everything after.
+              </span>
+              <span>Oops Protocol studio · English only</span>
+            </footer>
+          </main>
+        </div>
+        {newEpisode && (
+          <NewEpisodeDialog
+            onClose={() => setNewEpisode(false)}
+            onCreated={(episode) => {
+              setNewEpisode(false);
+              openEpisode(episode);
+              notify("New idea added. Make it a good one.");
+            }}
+            notify={notify}
+          />
+        )}
+        {showNotifications && (
+          <Dialog
+            title="Your notifications"
+            description="Updates from production runs and your ChatGPT companion."
+            onClose={() => setShowNotifications(false)}
+          >
+            <div className="notification-list">
+              {!studio.notifications.length ? (
+                <EmptyState
+                  title="All quiet in the studio"
+                  description="When your companion reports a result, you’ll see it here."
+                />
+              ) : (
+                studio.notifications.map((item) => (
+                  <button
+                    className={`notification-item ${item.read ? "" : "unread"}`}
+                    key={item.id}
+                    onClick={() => {
+                      void studio
+                        .markNotificationsRead([item.id])
+                        .catch((error) => notify(errorText(error), "error"));
+                      const episode = studio.workspace.episodes.find(
+                        (episode) => episode.id === item.episodeId,
+                      );
+                      setShowNotifications(false);
+                      if (episode) openEpisode(episode);
+                    }}
+                  >
+                    <div className="notification-icon">
+                      <Radio size={18} />
+                    </div>
+                    <div>
+                      <strong>{item.title}</strong>
+                      <p>{item.message}</p>
+                      <small>
+                        {new Date(item.createdAt).toLocaleString("en-US")}
+                      </small>
+                    </div>
+                    {!item.read && <i className="live-dot" />}
+                  </button>
+                ))
+              )}
+            </div>
+            {unread > 0 && (
+              <div className="dialog-actions">
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    void studio
+                      .markNotificationsRead(
+                        studio.notifications
+                          .filter((item) => !item.read)
+                          .map((item) => item.id),
+                      )
+                      .catch((error) => notify(errorText(error), "error"));
+                  }}
+                >
+                  Mark all as read
+                </Button>
+              </div>
+            )}
+          </Dialog>
+        )}
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              className={`sf-toast ${toast.kind}`}
+              role={toast.kind === "error" ? "alert" : "status"}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+            >
+              <span className="toast-icon">
+                {toast.kind === "success" ? (
+                  <Check size={17} />
+                ) : (
+                  <X size={17} />
+                )}
+              </span>
+              <span>{toast.message}</span>
+              <Button
+                variant="ghost"
+                isIconOnly
+                aria-label="Dismiss notification"
+                onPress={() => setToast(null)}
+              >
+                <X size={15} />
+              </Button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </MotionConfig>
+  );
+}
+
+function Brand({
+  onNavigate,
+}: {
+  onNavigate?: (event: MouseEvent<HTMLAnchorElement>) => void;
+}) {
+  return (
+    <Link
+      className="sf-brand"
+      href="/"
+      aria-label="ShortForge home"
+      onClick={onNavigate}
+    >
+      <span className="forge-mark">
+        <FlaskConical size={21} strokeWidth={2} />
+        <i />
+      </span>
+      <span>
+        short<span className="brand-light">forge</span>
+        <sup>✳</sup>
+      </span>
+    </Link>
+  );
+}
+
+function Welcome({
+  configured,
+  error,
+  signIn,
+}: {
+  configured: boolean;
+  error: string | null;
+  signIn: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [localError, setError] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const reason = new URLSearchParams(window.location.search).get(
+      "auth_error",
+    );
+    return reason === "owner_only"
+      ? "This studio is private. Sign in with the Google account configured as its owner."
+      : reason === "sign_in_failed"
+        ? "Google sign-in could not be completed. Please try again."
+        : "";
+  });
+  return (
+    <div className="welcome-page">
+      <div className="welcome-nav">
+        <Brand />
+        <span className="eyebrow">YOUR PERSONAL CREATIVE STUDIO</span>
+      </div>
+      <main className="welcome-main">
+        <div className="welcome-copy">
+          <span className="pill">
+            <i /> For the beautifully curious
+          </span>
+          <h1>
+            Big ideas.
+            <br />
+            Short format.
+            <br />
+            <em>Endless possibility.</em>
+          </h1>
+          <p>
+            A home for your ideas, characters, and creative chaos. Bring Oops
+            Protocol from that first “what if” to the final frame.
+          </p>
+          <div className="welcome-actions">
+            <Button
+              size="lg"
+              className="accent-button"
+              isDisabled={!configured || busy}
+              onPress={() => {
+                setBusy(true);
+                void signIn()
+                  .catch((error) => setError(errorText(error)))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              {busy ? "Opening sign-in…" : "Sign in with Google"}
+              <ArrowRight size={17} />
+            </Button>
+            <Link className="text-link" href="/demo">
+              Explore the demo <ArrowRight size={15} />
+            </Link>
+          </div>
+          {!configured && (
+            <div className="setup-callout">
+              <Settings2 size={18} />
+              <div>
+                <strong>Your studio is ready for configuration.</strong>
+                <p>
+                  Add the Supabase placeholders from <code>.virtual.env</code>{" "}
+                  to your environment to enable your private workspace.
+                </p>
+              </div>
+            </div>
+          )}
+          {(error || localError) && (
+            <ErrorMessage error={localError || error || ""} />
+          )}
+          <div className="welcome-footnote">
+            <Check size={14} /> Owner-only access · Your resources in Supabase ·
+            Your ChatGPT Plus session
+          </div>
+        </div>
+        <div className="welcome-art" aria-hidden="true">
+          <div className="orbital orbital-one" />
+          <div className="orbital orbital-two" />
+          <div className="art-spark">✳</div>
+          <div className="art-card">
+            <span>THE CREATIVE FORMULA</span>
+            <h2>
+              Curiosity
+              <br />
+              <em>meets chaos.</em>
+            </h2>
+            <div className="art-wave">
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+            </div>
+            <div className="art-card-foot">
+              <span>OOPS PROTOCOL</span>
+              <span>9:16 ↗</span>
+            </div>
+          </div>
+          <div className="floating-label label-one">
+            <Lightbulb size={16} /> One unexpected idea
+          </div>
+          <div className="floating-label label-two">
+            <Clapperboard size={16} /> A whole new story
+          </div>
+        </div>
+      </main>
+      <footer className="welcome-footer">
+        A little science. A little absurdity. A lot of possibility.
+      </footer>
+    </div>
+  );
+}
+
+function Overview({
+  onNew,
+  onView,
+  onEpisode,
+}: {
+  onNew: () => void;
+  onView: (view: View) => void;
+  onEpisode: (episode: Episode) => void;
+}) {
+  const { workspace, runs } = useStudio();
+  const active = runs.filter((run) =>
+    ["queued", "in_progress"].includes(run.status),
+  );
+  const recent = [...workspace.episodes]
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 4);
+  const published = workspace.episodes.filter(
+    (episode) => episode.status === "published",
+  ).length;
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <span className="eyebrow">YOUR CREATIVE HEADQUARTERS</span>
+          <h1>
+            Make something <em>unexpected.</em>
+            <span className="heading-star">✳</span>
+          </h1>
+          <p>Good ideas need a place to grow. Welcome to yours.</p>
+        </div>
+        <Button className="accent-button" onPress={onNew}>
+          <Plus size={17} /> New idea
+        </Button>
+      </div>
+      <section className="overview-hero">
+        <div className="hero-text">
+          <span className="pill">
+            <i /> THE OOPS PROTOCOL
+          </span>
+          <h2>
+            Smart facts.
+            <br />
+            <span>Questionable decisions.</span>
+          </h2>
+          <p>
+            From a spark of curiosity to a story worth sharing.
+            <br />
+            Your characters, resources, and next great Short. All here.
+          </p>
+          <button className="hero-link" onClick={() => onView("ideas")}>
+            Find your next story{" "}
+            <span>
+              <ArrowRight size={18} />
+            </span>
+          </button>
+        </div>
+        <div className="hero-art" aria-hidden="true">
+          <span className="hero-art-word">
+            what
+            <br />
+            <em>if?</em>
+          </span>
+          <div className="hero-orbit" />
+          <div className="hero-sticker">
+            <span>GOOD QUESTION.</span>
+            <strong>BAD IDEA?</strong>
+            <i>Let’s find out.</i>
+          </div>
+          <span className="hero-star">✳</span>
+          <span className="hero-coordinate">CREATIVITY IN PROGRESS / 9:16</span>
+        </div>
+      </section>
+      <div className="stats-grid">
+        <Stat
+          label="Ideas in the making"
+          value={
+            workspace.episodes.filter((episode) =>
+              ["idea", "scripting"].includes(episode.status),
+            ).length
+          }
+          icon={<Lightbulb size={18} />}
+          hint="The beginning of something"
+          color="orange"
+        />
+        <Stat
+          label="In production"
+          value={active.length}
+          icon={<Clapperboard size={18} />}
+          hint="Moving from words to frames"
+          color="mint"
+        />
+        <Stat
+          label="Resources collected"
+          value={workspace.resources.length}
+          icon={<FolderOpen size={18} />}
+          hint="Your creative building blocks"
+          color="purple"
+        />
+        <Stat
+          label="Shorts published"
+          value={published}
+          icon={<ArrowDownToLine size={18} />}
+          hint="Out there making people curious"
+          color="pink"
+        />
+      </div>
+      <div className="overview-columns">
+        <section>
+          <SectionHeading
+            eyebrow="KEEP THE MOMENTUM"
+            title="On your workbench"
+            action={
+              <button className="text-link" onClick={() => onView("ideas")}>
+                All episodes <ArrowRight size={14} />
+              </button>
+            }
+          />
+          {recent.length ? (
+            <div className="workbench-list">
+              {recent.map((episode, index) => (
+                <button
+                  className="workbench-row"
+                  key={episode.id}
+                  onClick={() => onEpisode(episode)}
+                >
+                  <div className={`episode-art art-${index % 4}`}>
+                    <FlaskConical size={25} strokeWidth={1.4} />
+                    <span>{String(index + 1).padStart(2, "0")}</span>
+                  </div>
+                  <div className="workbench-detail">
+                    <strong>{episode.title}</strong>
+                    <span>
+                      {episode.topic || "Untitled topic"} <i />{" "}
+                      {episode.durationSeconds}s · 9:16
+                    </span>
+                  </div>
+                  <Status value={episode.status} />
+                  <ArrowRight className="row-arrow" size={18} />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              title="Your workbench is wide open"
+              description="Start with a question, a strange fact, or a wonderfully bad idea."
+              action={
+                <Button variant="secondary" onPress={onNew}>
+                  <Plus size={16} /> Add your first idea
+                </Button>
+              }
+            />
+          )}
+        </section>
+        <section className="creative-toolkit">
+          <SectionHeading
+            eyebrow="MAKE IT YOURS"
+            title="Your creative toolkit"
+          />
+          <button className="toolkit-card" onClick={() => onView("characters")}>
+            <span className="toolkit-icon mint">
+              <Users size={23} />
+            </span>
+            <div>
+              <strong>A cast with character.</strong>
+              <p>
+                Nix, Byte, Robo, and Cat. Keep their look and voice consistent.
+              </p>
+            </div>
+            <ArrowRight size={18} />
+          </button>
+          <button className="toolkit-card" onClick={() => onView("resources")}>
+            <span className="toolkit-icon purple">
+              <FolderOpen size={23} />
+            </span>
+            <div>
+              <strong>Less searching. More making.</strong>
+              <p>References, voices, outros, and all the little pieces.</p>
+            </div>
+            <ArrowRight size={18} />
+          </button>
+          <button className="companion-card" onClick={() => onView("settings")}>
+            <div>
+              <Command size={21} />
+              <span>YOUR CREATIVE COMPANION</span>
+            </div>
+            <strong>
+              Your ChatGPT.
+              <br />
+              Your workflow.
+            </strong>
+            <p>
+              Take a complete brief into your own ChatGPT session. Bring the
+              results home.
+            </p>
+            <span className="text-link">
+              Set up your companion <ArrowRight size={14} />
+            </span>
+          </button>
+        </section>
+      </div>
+      <section className="process-strip">
+        <div>
+          <span className="eyebrow">A SMALL IDEA. A CLEAR PATH.</span>
+          <h3>From “what if” to “watch this.”</h3>
+        </div>
+        <div className="process-steps">
+          {[
+            "Brainstorm",
+            "Build the story",
+            "Create in ChatGPT",
+            "Review & share",
+          ].map((step, index) => (
+            <div key={step}>
+              <span>{String(index + 1).padStart(2, "0")}</span>
+              <strong>{step}</strong>
+              {index !== 3 && <ChevronRight size={15} />}
+            </div>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  icon,
+  hint,
+  color,
+}: {
+  label: string;
+  value: number;
+  icon: ReactNode;
+  hint: string;
+  color: string;
+}) {
+  return (
+    <div className="stat-card">
+      <div>
+        <span className={`stat-icon ${color}`}>{icon}</span>
+        <span>{label}</span>
+      </div>
+      <strong>{String(value).padStart(2, "0")}</strong>
+      <small>{hint}</small>
+    </div>
+  );
+}
+
+function NewEpisodeDialog({
+  onClose,
+  onCreated,
+  notify,
+}: {
+  onClose: () => void;
+  onCreated: (episode: Episode) => void;
+  notify: Notify;
+}) {
+  const { workspace, updateWorkspace, isSaving } = useStudio();
+  const [title, setTitle] = useState("");
+  const [templateId, setTemplateId] = useState("");
+  const [error, setError] = useState("");
+  const create = async () => {
+    if (!title.trim()) {
+      setError("Give your idea a working title.");
+      return;
+    }
+    const template = workspace.templates.find((item) => item.id === templateId);
+    const episode = createEpisode(title.trim(), template?.episode);
+    try {
+      await updateWorkspace({
+        ...workspace,
+        episodes: [episode, ...workspace.episodes],
+      });
+      onCreated(episode);
+    } catch (error) {
+      setError(errorText(error));
+      notify(
+        "Your idea could not be saved. Your title is still here.",
+        "error",
+      );
+    }
+  };
+  return (
+    <Dialog
+      title="Every Short starts somewhere."
+      description="A working title is all you need. The details can follow."
+      onClose={onClose}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void create();
+        }}
+        className="dialog-form"
+      >
+        <Field
+          label="Working title"
+          value={title}
+          onChange={setTitle}
+          placeholder="What if…"
+          autoFocus
+          required
+          maxLength={200}
+        />
+        <SelectField
+          label="Start from a template"
+          value={templateId}
+          onChange={setTemplateId}
+        >
+          <option value="">Blank episode</option>
+          {workspace.templates.map((template) => (
+            <option key={template.id} value={template.id}>
+              {template.name}
+            </option>
+          ))}
+        </SelectField>
+        {error && <ErrorMessage error={error} />}
+        <div className="dialog-actions">
+          <Button variant="secondary" onPress={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" className="accent-button" isDisabled={isSaving}>
+            {isSaving ? "Creating…" : "Create idea"}
+            <ArrowRight size={16} />
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

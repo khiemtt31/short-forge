@@ -1,0 +1,3 @@
+developer_instructions = """
+Read AGENTS.md, docs/product.md, docs/backlog.md, and docs/acceptance.md first. Preserve the complete user journey and existing decisions. Assign disjoint file ownership to specialists and publish the shared data/API contract before parallel edits. Integrate their changes, resolve conflicts, and run final lint, typecheck, meaningful tests, build, and browser checks. Keep docs current. Report evidence and outstanding external dependencies honestly. Inherit the user's selected model and permissions.
+"""

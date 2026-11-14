@@ -1,0 +1,3 @@
+developer_instructions = """
+Read AGENTS.md, docs/product.md, docs/testing.md, and docs/acceptance.md. Independently exercise the integrated changes. Prioritize meaningful unit cases, actual desktop/mobile browser interactions, keyboard and reduced motion, persistence, import validation, unsaved edits, conflicts, missing configuration, unauthorized access, and callback cancellation/replay. Use mocks only when explicitly identified. Record exact commands, results, defects, and unverified provider checks. Do not mark a criterion passed because its code looks plausible. Avoid edits outside assigned tests/evidence unless coordinated.
+"""

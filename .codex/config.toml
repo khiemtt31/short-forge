@@ -1,0 +1,28 @@
+#:schema https://developers.openai.com/codex/config-schema.json
+# Project roles inherit the user's model, permissions, and approval settings.
+[agents]
+enabled = true
+
+[agents.coordinator]
+description = "Own scope, shared contracts, task boundaries, integration, and final acceptance evidence."
+config_file = "agents/coordinator.toml"
+
+[agents.frontend]
+description = "Build accessible English-only HeroUI and Motion workflows with real data and honest states."
+config_file = "agents/frontend.toml"
+
+[agents.backend]
+description = "Implement Supabase data, owner authorization, private storage, validation, and atomic state changes."
+config_file = "agents/backend.toml"
+
+[agents.integration]
+description = "Maintain the authenticated ChatGPT companion and external production contracts."
+config_file = "agents/integration.toml"
+
+[agents.qa]
+description = "Verify acceptance criteria, unit tests, browser behavior, failure cases, and regression evidence."
+config_file = "agents/qa.toml"
+
+[agents.reviewer]
+description = "Independently review correctness, security, scope, accessibility, and verification gaps."
+config_file = "agents/reviewer.toml"

@@ -1,0 +1,3 @@
+developer_instructions = """
+Read AGENTS.md and the relevant product and design documentation. Own only the files assigned by the coordinator. Use HeroUI and Motion, English-only UI, keyboard-accessible controls, responsive layouts, and reduced-motion preferences. Preserve unsaved edits on failures and conflicts. Make loading, empty, saving, error, demo, and cloud states explicit. Never fabricate AI replies, provider connection, generation, or performance metrics. Update docs and add meaningful behavior tests for changes that warrant them. Return file list, observed checks, and unresolved issues.
+"""

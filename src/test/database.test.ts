@@ -1,0 +1,559 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PGlite } from "@electric-sql/pglite";
+import { readFile } from "node:fs/promises";
+import { createEpisode } from "@/lib/domain";
+import { createWorkspace } from "@/lib/seed";
+
+// Executes the actual migration and PL/pgSQL in PostgreSQL WASM. Auth/Storage
+// schemas below model their SQL contract; hosted Supabase remains a separate check.
+let db: PGlite;
+const ownerId = "50000000-0000-4000-8000-000000000001";
+const otherId = "50000000-0000-4000-8000-000000000002";
+const ownerEmail = "owner@example.org";
+const resource = "https://studio.example.org/api/mcp";
+const state = createWorkspace(false);
+const episode = createEpisode("SQL acceptance episode");
+state.episodes = [episode];
+
+async function actor<T>(
+  role: "authenticated" | "service_role" | "anon" | "supabase_auth_admin",
+  claims: Record<string, unknown>,
+  callback: () => Promise<T>,
+): Promise<T> {
+  await db.exec(`set role ${role}`);
+  await db.query("select set_config('request.jwt.claims',$1,false)", [
+    JSON.stringify({ role, ...claims }),
+  ]);
+  try {
+    return await callback();
+  } finally {
+    await db.exec("reset role");
+    await db.query("select set_config('request.jwt.claims','{}',false)");
+  }
+}
+const asOwner = <T>(callback: () => Promise<T>) =>
+  actor("authenticated", { sub: ownerId, email: ownerEmail }, callback);
+const asAdmin = <T>(callback: () => Promise<T>) =>
+  actor("service_role", {}, callback);
+
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(`
+    create role anon noinherit; create role authenticated noinherit;
+    create role service_role noinherit bypassrls; create role supabase_auth_admin noinherit;
+    create schema auth; create schema storage;
+    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+    create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb,'{}'::jsonb) $$;
+    create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
+    create function auth.role() returns text language sql stable as $$ select auth.jwt()->>'role' $$;
+    create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+    create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text,metadata jsonb);
+    alter table storage.objects enable row level security;
+    create function storage.foldername(name text) returns text[] language sql immutable as $$ select string_to_array(name,'/') $$;
+    grant usage on schema public,auth,storage to anon,authenticated,service_role,supabase_auth_admin;
+    grant select,insert,delete on storage.objects to authenticated;
+  `);
+  const migration = await readFile(
+    new URL(
+      "../../supabase/migrations/202611070001_initial.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  await db.exec(migration);
+  await db.exec(
+    await readFile(
+      new URL(
+        "../../supabase/migrations/202611070002_companion_uploads.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  await db.query(
+    "insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now()),($3,'other@example.org',now())",
+    [ownerId, ownerEmail, otherId],
+  );
+}, 30000);
+afterAll(async () => {
+  await db?.close();
+});
+
+describe("actual PostgreSQL migration, owner isolation and production atomicity", () => {
+  it("fails closed before owner configuration exists", async () => {
+    await expect(
+      asOwner(() =>
+        db.query("select * from public.initialize_workspace($1,$2)", [
+          ownerId,
+          state,
+        ]),
+      ),
+    ).rejects.toThrow("FORBIDDEN");
+    await db.query(
+      "insert into public.shortforge_auth_config(id,owner_email,companion_resource) values(true,$1,$2)",
+      [ownerEmail, resource],
+    );
+  });
+  it("initializes once and never replaces an existing workspace on retry", async () => {
+    const initialized = await asOwner(() =>
+      db.query<{ revision: number; data: typeof state }>(
+        "select * from public.initialize_workspace($1,$2)",
+        [ownerId, state],
+      ),
+    );
+    expect(initialized.rows[0].revision).toBe(0);
+    const retried = await asOwner(() =>
+      db.query<{ data: typeof state }>(
+        "select * from public.initialize_workspace($1,$2)",
+        [ownerId, { ...state, episodes: [] }],
+      ),
+    );
+    expect(retried.rows[0].data.episodes).toHaveLength(1);
+  });
+  it("rejects other accounts, spoofed owner email, and OAuth raw table access", async () => {
+    await expect(
+      actor("authenticated", { sub: otherId, email: "other@example.org" }, () =>
+        db.query("select * from public.initialize_workspace($1,$2)", [
+          otherId,
+          state,
+        ]),
+      ),
+    ).rejects.toThrow("FORBIDDEN");
+    await expect(
+      actor("authenticated", { sub: otherId, email: ownerEmail }, () =>
+        db.query("select * from public.initialize_workspace($1,$2)", [
+          otherId,
+          state,
+        ]),
+      ),
+    ).rejects.toThrow("FORBIDDEN");
+    const result = await actor(
+      "authenticated",
+      { sub: ownerId, email: ownerEmail, client_id: "external-client" },
+      () => db.query("select * from public.workspaces"),
+    );
+    expect(result.rows).toHaveLength(0);
+    await expect(
+      actor(
+        "authenticated",
+        { sub: ownerId, email: ownerEmail, client_id: "external-client" },
+        () =>
+          db.query("select public.save_workspace($1,$2,0)", [ownerId, state]),
+      ),
+    ).rejects.toThrow("FORBIDDEN");
+    await expect(
+      asOwner(() => db.query("update public.workspaces set revision=999")),
+    ).rejects.toThrow(/permission denied/i);
+  });
+  it("uses compare-and-swap to reject stale saves instead of losing updates", async () => {
+    const saved = await asOwner(() =>
+      db.query<{ revision: number }>(
+        "select public.save_workspace($1,$2,0) as revision",
+        [ownerId, state],
+      ),
+    );
+    expect(saved.rows[0].revision).toBe(1);
+    await expect(
+      asOwner(() =>
+        db.query("select public.save_workspace($1,$2,0)", [
+          ownerId,
+          { ...state, episodes: [] },
+        ]),
+      ),
+    ).rejects.toThrow("WORKSPACE_CONFLICT");
+  });
+  it("rejects another owner's private file path in a direct RPC", async () => {
+    const next = {
+      ...state,
+      resources: [
+        {
+          id: crypto.randomUUID(),
+          storagePath: `${otherId}/${crypto.randomUUID()}/voice.mp3`,
+        },
+      ],
+    };
+    await expect(
+      asOwner(() =>
+        db.query("select public.save_workspace($1,$2,1)", [ownerId, next]),
+      ),
+    ).rejects.toThrow("INVALID_STORAGE_PATH");
+  });
+  it("allows one active run and protects its episode from deletion", async () => {
+    const created = await asOwner(() =>
+      db.query<{ id: string; brief: string }>(
+        "select * from public.create_production_run($1,$2,'Approved immutable brief',1)",
+        [ownerId, episode.id],
+      ),
+    );
+    expect(created.rows[0].brief).toBe("Approved immutable brief");
+    await expect(
+      asOwner(() =>
+        db.query(
+          "select * from public.create_production_run($1,$2,'A duplicate',1)",
+          [ownerId, episode.id],
+        ),
+      ),
+    ).rejects.toThrow(/duplicate key/i);
+    await expect(
+      asOwner(() =>
+        db.query("select public.save_workspace($1,$2,1)", [
+          ownerId,
+          { ...state, episodes: [] },
+        ]),
+      ),
+    ).rejects.toThrow("ACTIVE_EPISODE_REMOVED");
+  });
+  it("keeps progress monotonic and enforces service-only callbacks", async () => {
+    const selected = await db.query<{ id: string }>(
+      "select id from public.production_runs limit 1",
+    );
+    const runId = selected.rows[0].id;
+    await expect(
+      asOwner(() =>
+        db.query(
+          "select * from public.transition_production_run($1,$2,'in_progress',40,'Rendering',null)",
+          [ownerId, runId],
+        ),
+      ),
+    ).rejects.toThrow(/permission denied/i);
+    await asAdmin(() =>
+      db.query(
+        "select * from public.transition_production_run($1,$2,'in_progress',40,'Rendering',null)",
+        [ownerId, runId],
+      ),
+    );
+    await expect(
+      asAdmin(() =>
+        db.query(
+          "select * from public.transition_production_run($1,$2,'in_progress',20,'Earlier stage',null)",
+          [ownerId, runId],
+        ),
+      ),
+    ).rejects.toThrow("INVALID_PROGRESS");
+  });
+  it("atomically cancels a job, rejects a late success, and emits only one notification", async () => {
+    const selected = await db.query<{ id: string }>(
+      "select id from public.production_runs limit 1",
+    );
+    const runId = selected.rows[0].id;
+    await asOwner(() =>
+      db.query("select * from public.cancel_production_run($1,$2)", [
+        ownerId,
+        runId,
+      ]),
+    );
+    await asOwner(() =>
+      db.query("select * from public.cancel_production_run($1,$2)", [
+        ownerId,
+        runId,
+      ]),
+    );
+    const result = {
+      summary: "Actual delivered output",
+      outputs: [
+        {
+          label: "Final",
+          kind: "video",
+          url: "https://media.example.org/final.mp4",
+        },
+      ],
+      notes: "",
+    };
+    await expect(
+      asAdmin(() =>
+        db.query(
+          "select * from public.transition_production_run($1,$2,'completed',100,'Done',$3)",
+          [ownerId, runId, result],
+        ),
+      ),
+    ).rejects.toThrow("RUN_TERMINAL");
+    const notifications = await db.query(
+      "select * from public.notifications where run_id=$1",
+      [runId],
+    );
+    expect(notifications.rows).toHaveLength(1);
+  });
+  it("retries after cancellation and makes identical completion callbacks idempotent", async () => {
+    const created = await asOwner(() =>
+      db.query<{ id: string }>(
+        "select * from public.create_production_run($1,$2,'Retry immutable brief',1)",
+        [ownerId, episode.id],
+      ),
+    );
+    const runId = created.rows[0].id;
+    const result = {
+      summary: "Actual delivered output",
+      outputs: [
+        {
+          label: "Final",
+          kind: "video",
+          url: "https://media.example.org/final.mp4",
+        },
+      ],
+      notes: "",
+    };
+    await asAdmin(() =>
+      db.query(
+        "select * from public.transition_production_run($1,$2,'completed',100,'Done',$3)",
+        [ownerId, runId, result],
+      ),
+    );
+    await asAdmin(() =>
+      db.query(
+        "select * from public.transition_production_run($1,$2,'completed',100,'Done',$3)",
+        [ownerId, runId, result],
+      ),
+    );
+    await expect(
+      asOwner(() =>
+        db.query("select * from public.cancel_production_run($1,$2)", [
+          ownerId,
+          runId,
+        ]),
+      ),
+    ).rejects.toThrow("RUN_TERMINAL");
+    expect(
+      (
+        await db.query("select * from public.notifications where run_id=$1", [
+          runId,
+        ])
+      ).rows,
+    ).toHaveLength(1);
+  });
+  it("restricts storage writes to the verified owner and excludes delegated OAuth", async () => {
+    const path = `${ownerId}/${crypto.randomUUID()}/reference.png`;
+    await asOwner(() =>
+      db.query(
+        "insert into storage.objects(bucket_id,name) values('shortforge-assets',$1)",
+        [path],
+      ),
+    );
+    await expect(
+      actor("authenticated", { sub: otherId, email: "other@example.org" }, () =>
+        db.query(
+          "insert into storage.objects(bucket_id,name) values('shortforge-assets',$1)",
+          [`${otherId}/file.mp4`],
+        ),
+      ),
+    ).rejects.toThrow(/row-level security/i);
+    await expect(
+      actor(
+        "authenticated",
+        { sub: ownerId, email: ownerEmail, client_id: "external-client" },
+        () =>
+          db.query(
+            "insert into storage.objects(bucket_id,name) values('shortforge-assets',$1)",
+            [path],
+          ),
+      ),
+    ).rejects.toThrow(/row-level security/i);
+    const isolated = await actor(
+      "authenticated",
+      { sub: otherId, email: "other@example.org" },
+      () => db.query("select * from storage.objects"),
+    );
+    expect(isolated.rows).toHaveLength(0);
+  });
+  it("issues resource-bound OAuth audiences while leaving owner browser tokens unchanged", async () => {
+    const claims = {
+      sub: ownerId,
+      email: ownerEmail,
+      aud: "authenticated",
+      client_id: "external-client",
+    };
+    const hooked = await actor("supabase_auth_admin", {}, () =>
+      db.query<{ event: { claims: { aud: string[] } } }>(
+        "select public.custom_access_token_hook($1) as event",
+        [{ claims }],
+      ),
+    );
+    expect(hooked.rows[0].event.claims.aud).toEqual([
+      "authenticated",
+      resource,
+    ]);
+    const normal = { sub: ownerId, aud: "authenticated" };
+    const preserved = await actor("supabase_auth_admin", {}, () =>
+      db.query<{ event: { claims: typeof normal } }>(
+        "select public.custom_access_token_hook($1) as event",
+        [{ claims: normal }],
+      ),
+    );
+    expect(preserved.rows[0].event.claims).toEqual(normal);
+    await expect(
+      asOwner(() => db.query("select * from public.shortforge_auth_config")),
+    ).rejects.toThrow(/permission denied/i);
+  });
+
+  it("binds uploads to a real owned run and makes preparation retry-safe", async () => {
+    const run = (
+      await db.query<{ id: string }>(
+        "select id from production_runs order by created_at desc limit 1",
+      )
+    ).rows[0];
+    const uploadId = crypto.randomUUID();
+    const resourceId = crypto.randomUUID();
+    const path = `${ownerId}/${crypto.randomUUID()}/final.mp4`;
+    const params = [
+      ownerId,
+      run.id,
+      uploadId,
+      resourceId,
+      path,
+      "final.mp4",
+      "video/mp4",
+      128,
+      "Final Short",
+      "video",
+    ];
+    const sql =
+      "select * from prepare_production_upload($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)";
+    await expect(asOwner(() => db.query(sql, params))).rejects.toThrow(
+      /permission denied/i,
+    );
+    await expect(
+      asAdmin(() => db.query(sql, [otherId, ...params.slice(1)])),
+    ).rejects.toThrow(/WORKSPACE_NOT_FOUND|RUN_NOT_FOUND/);
+    const first = await asAdmin(() =>
+      db.query<{ storage_path: string }>(sql, params),
+    );
+    const retried = await asAdmin(() =>
+      db.query<{ storage_path: string }>(sql, [
+        ...params.slice(0, 3),
+        crypto.randomUUID(),
+        `${ownerId}/${crypto.randomUUID()}/retry.mp4`,
+        ...params.slice(5),
+      ]),
+    );
+    expect(first.rows[0].storage_path).toBe(path);
+    expect(retried.rows[0].storage_path).toBe(path);
+    await expect(
+      asAdmin(() =>
+        db.query(sql, [...params.slice(0, 8), "Different title", "video"]),
+      ),
+    ).rejects.toThrow("UPLOAD_REQUEST_CONFLICT");
+  });
+
+  it("requires real matching stored bytes before archival and preserves concurrent draft changes", async () => {
+    const pending = (
+      await db.query<{ id: string; storage_path: string; resource_id: string }>(
+        "select * from production_uploads limit 1",
+      )
+    ).rows[0];
+    await expect(
+      asAdmin(() =>
+        db.query("select finalize_production_upload($1,$2)", [
+          ownerId,
+          pending.id,
+        ]),
+      ),
+    ).rejects.toThrow("UPLOAD_INCOMPLETE");
+    await db.query(
+      "insert into storage.objects(bucket_id,name,metadata) values('shortforge-assets',$1,$2)",
+      [pending.storage_path, { size: 127, mimetype: "video/mp4" }],
+    );
+    await expect(
+      asAdmin(() =>
+        db.query("select finalize_production_upload($1,$2)", [
+          ownerId,
+          pending.id,
+        ]),
+      ),
+    ).rejects.toThrow("UPLOAD_METADATA_MISMATCH");
+    await db.query("update storage.objects set metadata=$2 where name=$1", [
+      pending.storage_path,
+      { size: 128, mimetype: "video/mp4" },
+    ]);
+    const current = (
+      await db.query<{ data: typeof state; revision: number }>(
+        "select data,revision from workspaces where user_id=$1",
+        [ownerId],
+      )
+    ).rows[0];
+    current.data.channel.tagline = "A newer creator edit must survive archival";
+    await asOwner(() =>
+      db.query("select save_workspace($1,$2,$3)", [
+        ownerId,
+        current.data,
+        current.revision,
+      ]),
+    );
+    const archived = await asAdmin(() =>
+      db.query<{
+        result: {
+          resource: { id: string };
+          alreadyArchived: boolean;
+          revision: number;
+        };
+      }>("select finalize_production_upload($1,$2) as result", [
+        ownerId,
+        pending.id,
+      ]),
+    );
+    expect(archived.rows[0].result.resource.id).toBe(pending.resource_id);
+    expect(archived.rows[0].result.alreadyArchived).toBe(false);
+    const saved = (
+      await db.query<{ data: typeof state }>(
+        "select data from workspaces where user_id=$1",
+        [ownerId],
+      )
+    ).rows[0].data;
+    expect(saved.channel.tagline).toBe(
+      "A newer creator edit must survive archival",
+    );
+    expect(
+      saved.resources.filter((item) => item.id === pending.resource_id),
+    ).toHaveLength(1);
+    expect(saved.episodes[0].resourceIds).toContain(pending.resource_id);
+    const retried = await asAdmin(() =>
+      db.query<{ result: { alreadyArchived: boolean; revision: number } }>(
+        "select finalize_production_upload($1,$2) as result",
+        [ownerId, pending.id],
+      ),
+    );
+    expect(retried.rows[0].result.alreadyArchived).toBe(true);
+    expect(retried.rows[0].result.revision).toBe(
+      archived.rows[0].result.revision,
+    );
+    await expect(
+      asAdmin(() =>
+        db.query("select discard_production_upload($1,$2)", [
+          ownerId,
+          pending.id,
+        ]),
+      ),
+    ).rejects.toThrow("UPLOAD_ALREADY_ARCHIVED");
+  });
+
+  it("does not resurrect a creator-deleted archived resource on a callback retry", async () => {
+    const upload = (
+      await db.query<{ id: string; resource_id: string }>(
+        "select * from production_uploads limit 1",
+      )
+    ).rows[0];
+    const current = (
+      await db.query<{ data: typeof state; revision: number }>(
+        "select data,revision from workspaces where user_id=$1",
+        [ownerId],
+      )
+    ).rows[0];
+    current.data.resources = current.data.resources.filter(
+      (item) => item.id !== upload.resource_id,
+    );
+    current.data.episodes[0].resourceIds = [];
+    await asOwner(() =>
+      db.query("select save_workspace($1,$2,$3)", [
+        ownerId,
+        current.data,
+        current.revision,
+      ]),
+    );
+    await expect(
+      asAdmin(() =>
+        db.query("select finalize_production_upload($1,$2)", [
+          ownerId,
+          upload.id,
+        ]),
+      ),
+    ).rejects.toThrow("ARCHIVED_RESOURCE_REMOVED");
+  });
+});

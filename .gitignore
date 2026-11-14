@@ -30,8 +30,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# Actual environment files are private; .virtual.env is the committed guide.
 .env*
+!.virtual.env
 
 # vercel
 .vercel
@@ -39,3 +40,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# generated verification and private companion artifacts
+/playwright-report/
+/test-results/
+/companion/dist/
+/.artifacts/

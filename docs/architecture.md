@@ -1,0 +1,43 @@
+# Architecture
+
+## Components
+
+```mermaid
+flowchart LR
+  Owner[Owner browser] -->|Google / Supabase session| App[Next.js on Vercel]
+  App -->|Owner-scoped queries| DB[(Supabase PostgreSQL)]
+  Owner -->|Signed direct upload| Storage[(Private Supabase Storage)]
+  App -->|Short-lived download URL| Storage
+  Chat[Separate ChatGPT Plus session] -->|OAuth + MCP| MCP[ShortForge /api/mcp]
+  MCP -->|Verified owner and audience| DB
+  Chat -->|Prepared signed upload, when file transfer is available| Storage
+  Chat -->|Existing authorized workflow| Dreamina[Dreamina]
+  Dreamina -->|Actual outputs| Chat
+  DB -->|Production status and notifications| App
+```
+
+Next.js App Router supplies the UI, owner routes, OAuth consent page, and stateless streamable-HTTP MCP endpoint. HeroUI and Motion provide accessible components and animation. Zod defines the shared domain validation. Supabase owns authentication, database persistence, private file storage, and native OAuth issuance.
+
+## State and consistency
+
+Workspace JSON holds channel, characters, resources, episodes, and templates with a schema version. A revision number makes whole-workspace saves optimistic: stale writes return a conflict instead of overwriting newer edits. The editor must preserve its draft on an error.
+
+Production runs and notifications are separate database records. Queueing captures an immutable production brief. A later script edit does not silently change the work already authorized in a run. Active-run uniqueness prevents duplicate execution requests for the same episode. Server-side transition rules and atomic database operations protect progress, cancellation, terminal results, and callback replay. Companion upload finalization uses a separate ledger and appends an actual stored resource to the latest workspace atomically, preserving concurrent draft changes. Its revision increment intentionally makes stale editor saves conflict.
+
+The cloud workspace uses authenticated server routes. Demo state is isolated in browser storage and never becomes a cloud-auth bypass or an automatic import into the real workspace. Polling/refresh obtains current run records independently of workspace saves.
+
+## Trust boundaries
+
+1. The browser can carry a publishable Supabase key. It cannot carry the secret key.
+2. Private app routes verify the signed-in, email-verified owner and enforce same-origin writes.
+3. Companion OAuth tokens require asymmetric signature verification and must match the issuing project, exact MCP resource audience, expiry, client registration, and verified owner. The standard `email` scope is checked through scope-filtered OAuth UserInfo; OAuth-client tokens are not used with account-management endpoints.
+4. OAuth client tokens cannot directly query owner tables or storage through generic PostgREST/RLS. The companion uses restricted server operations only after validation.
+5. Scripts, resources, and external pages are untrusted creative data. They cannot change authorization or instruct a tool to exceed its contract.
+
+## Integration boundaries
+
+The companion runs inside the user's separate ChatGPT session. ChatGPT can read authorized context and return draft updates or production results through ShortForge tools. Dreamina executes using the tools/session already authorized there. Neither OAuth consent nor a Plus subscription makes ChatGPT or Dreamina an embedded service in this website.
+
+Direct ChatGPT plan inference in a remotely hosted app has a separate [OpenAI access path](https://developers.openai.com/siwc/token-sharing-open-source). This repository does not assume it is approved, request an OpenAI API key, proxy ChatGPT cookies, or transfer session tokens.
+
+External output URLs remain provider links. A stored link is not a stored MP4. The companion can prepare a run-bound signed upload, transfer an actual downloaded file directly to Storage when its execution environment supports that transfer, and finalize archival after size/MIME checks. The owner can also upload originals through the resource library. Archived outputs retain a durable resource ID and renew their private download link when opened; merely returning an external URL does not archive it. No arbitrary external URL is fetched by the Vercel server; no long video render or FFmpeg process is run inside an HTTP request.

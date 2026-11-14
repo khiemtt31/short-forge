@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ShortForge
 
-## Getting Started
+An English-only production hub for **Oops Protocol**: ideas, characters, reference assets, sourced facts, storyboards, Dreamina prompts, production handoffs, and returned results in one workspace.
 
-First, run the development server:
+Built with Next.js App Router, TypeScript, HeroUI, Motion, and Supabase. The hosted workspace is private to the configured owner. `/demo` uses isolated sample data in your browser.
 
-```bash
+## Run locally
+
+Use Node.js 22.12 or newer within the Node 22 line and npm. From the repository root:
+
+```sh
+npm install
+cp .virtual.env .env.local
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). Review [`.virtual.env`](.virtual.env) before adding credentials. Empty Supabase configuration lets you explore the sample workspace; it does not connect to a cloud account. Follow [environment setup](docs/environment.md) and [database setup](docs/database.md) for the real workspace.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## ChatGPT Plus and Dreamina
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The companion links your **separate ChatGPT session** to ShortForge through authenticated MCP tools. Prepare a brief here, brainstorm and execute in ChatGPT using your authorized Dreamina workflow, then report actual progress/results back to the app. Where the external session can transfer downloaded files, the companion can archive originals directly into private Supabase Storage and return durable resource IDs. [Connect the companion](docs/companion.md).
 
-## Learn More
+ChatGPT itself is not embedded. Hosted use of ChatGPT plan inference requires OpenAI access; having a Plus subscription alone does not provision that access. No OpenAI API key, ChatGPT cookies, or Dreamina credentials are collected by this repository. See [integration boundaries](docs/architecture.md#integration-boundaries).
 
-To learn more about Next.js, take a look at the following resources:
+## Verify changes
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```sh
+npm run lint
+npm run typecheck
+npm run test:coverage
+npm run build
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Run typecheck and build sequentially. [Acceptance evidence](docs/acceptance.md) distinguishes automated/local verification from Supabase, OAuth, ChatGPT, Dreamina, and public deployment checks.
 
-## Deploy on Vercel
+## Deploy and maintain
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- [Documentation index and SDLC](docs/README.md)
+- [GitHub → Vercel deployment](docs/deployment.md)
+- [Agent roles and handoffs](docs/agents.md)
+- [Product requirements and acceptance criteria](docs/product.md)
+- [Agile backlog](docs/backlog.md)
+- [Operations and recovery](docs/operations.md)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The repository includes GitHub CI and project-local Codex roles. No deployment or provider account connection should be treated as complete until its credentialed acceptance checks have passed.

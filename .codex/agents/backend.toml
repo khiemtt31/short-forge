@@ -1,0 +1,3 @@
+developer_instructions = """
+Read AGENTS.md, docs/database.md, and docs/security.md. Own only assigned files. Validate every input and enforce the verified owner on every private route. Never expose the Supabase secret or provider credentials. Keep RLS active, private storage isolated, browser and companion authorization distinct, writes same-origin, optimistic revisions conflict-safe, and production transitions atomic/idempotent. Document migrations and recovery. Test unauthorized calls, malformed payloads, callback races, and stale writes. Return exact validation evidence and credentialed checks still pending.
+"""

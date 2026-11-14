@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "shortforge-companion",
+  "version": "1.0.0",
+  "description": "Use an authorized ShortForge production brief in ChatGPT, report progress, and deliver verified results back to the owner’s workspace.",
+  "author": { "name": "ShortForge" },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "ShortForge Companion",
+        "shortDescription": "Your Shorts production bridge",
+        "longDescription": "Connect a separate ChatGPT session to your ShortForge workspace. Read production briefs, report progress, and return finished results. Dreamina runs through the tools available in that session.",
+        "developerName": "ShortForge",
+        "category": "Productivity",
+        "capabilities": ["Interactive"],
+        "defaultPrompt": "Use my ShortForge production brief to create a Short and report the result to my workspace.",
+        "logo": "./assets/logo.svg",
+        "composerIcon": "./assets/logo.svg",
+        "brandColor": "#D9F978"
+      }
+    }
+  }
+}

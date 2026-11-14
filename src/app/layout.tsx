@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "ShortForge · Oops Protocol", template: "%s · ShortForge" },
+  title: { default: "Videlity · Oops Protocol", template: "%s · Videlity" },
   description:
-    "The creative command center for Oops Protocol. From the first spark to the final Short.",
+    "The creative command center for Oops Protocol YouTube Shorts and long-form videos. From the first spark to the final frame.",
   robots: { index: false, follow: false },
-  applicationName: "ShortForge",
+  applicationName: "Videlity",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

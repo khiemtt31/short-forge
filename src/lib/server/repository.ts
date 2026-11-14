@@ -2,6 +2,7 @@ import "server-only";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
+  MAX_PRODUCTION_BRIEF_LENGTH,
   productionRunSchema,
   notificationSchema,
   workspaceSchema,
@@ -252,7 +253,7 @@ export async function createRun(
   brief: string,
   expectedRevision: number,
 ): Promise<ProductionRun> {
-  if (brief.length > 30000)
+  if (brief.length > MAX_PRODUCTION_BRIEF_LENGTH)
     throw new HttpError(
       400,
       "This production brief is too large. Shorten the episode or linked resource notes.",

@@ -6,8 +6,9 @@ Use a fresh development project first. In Supabase's SQL editor, run these compl
 
 1. `supabase/migrations/202611070001_initial.sql` — workspace, owner authorization, runs, notifications, private bucket, and OAuth audience hook.
 2. `supabase/migrations/202611070002_companion_uploads.sql` — run-bound upload ledger and atomic archival operations.
+3. `supabase/migrations/202611140001_videlity_video_formats.sql` — format-neutral completion notifications and 120,000-character production briefs.
 
-Keep both applied migrations in Git. If using Supabase CLI, link the intended project and inspect the pending diff before `supabase db push`; never use a reset command on production data.
+Keep all applied migrations in Git. If using Supabase CLI, link the intended project and inspect the pending diff before `supabase db push`; never use a reset command on production data. An existing installation applies only the new migration; historical migrations are not rewritten.
 
 The migrations create the application tables, indexes, authorization helpers, revision/run operations, private storage bucket/policies, custom OAuth audience hook, and companion upload operations. Local unit tests cannot prove that it has been applied to your project.
 
@@ -23,6 +24,8 @@ The migrations create the application tables, indexes, authorization helpers, re
 | `storage.objects` / `shortforge-assets` | Private original resource files under owner-specific paths                                                                                     |
 
 Workspace imports are validated against `src/lib/domain.ts`. Duplicate identifiers, invalid references, malformed timelines, and unsafe URLs are rejected. Deleting an attached resource must remove its character/episode/template references. Import/export covers metadata, not file binaries, account credentials, run history, or OAuth tokens.
+
+The Videlity rebrand intentionally keeps `shortforge_auth_config` and `shortforge-assets`: these are storage identities, not visible product branding. Do not rename them or copy private objects as part of the rebrand. Episodes/templates remain schema version one; missing `format` and scene-prompt arrays receive backward-compatible Shorts defaults at the application validation boundary. No SQL rewrite of existing owner content is needed.
 
 ## Authorization
 
@@ -43,6 +46,8 @@ Replace the owner-email placeholder before execution. Database access fails clos
 ## Files and limits
 
 `shortforge-assets` is private and limited to 100 MiB per file. Request an authorized upload target, upload directly to Supabase Storage, then save the resource metadata. This avoids sending large files through a Vercel API request. Download URLs are short-lived and regenerated after owner authorization. Result records can retain a durable `resourceId`; `/api/resources/:id/open` resolves that current resource and issues a fresh private link when opened. Link-only resources remain external.
+
+Long-form support does not increase this file limit. Keep larger final masters in the owner's external storage and retain an HTTPS reference, or archive supported individual clips separately.
 
 For companion files, preparation records an owner/run-bound path and a retry-safe request ID. Finalization checks the actual Storage object metadata against the expected byte size and MIME type, appends the resource to the latest workspace under a database lock, links it to the episode if present, and increments the revision. Identical retries return the existing resource; a retry never restores a resource the creator deleted. Draft editors with an older revision receive a conflict instead of overwriting the archive. Discarding tombstones an unfinalized upload before cleanup so a racing finalization cannot attach deleted bytes.
 

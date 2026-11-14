@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { uploadPreparedFile } from "../../../companion/skills/shortforge-production/scripts/upload-result.mjs";
+import { uploadPreparedFile } from "../../../companion/skills/videlity-production/scripts/upload-result.mjs";
 
 let directory: string;
 let filename: string;
@@ -18,7 +18,7 @@ const ticket = {
   resourceId: "resource-id",
 };
 beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), "shortforge-uploader-"));
+  directory = await mkdtemp(join(tmpdir(), "videlity-uploader-"));
   filename = join(directory, "final.mp4");
   await writeFile(filename, "bytes");
 });
@@ -47,6 +47,20 @@ describe("contained direct-file uploader", () => {
       uploadPreparedFile(
         filename,
         { ...ticket, path: "different/path.mp4" },
+        origin,
+        fetchMock,
+      ),
+    ).rejects.toThrow("prepared file path");
+    await expect(
+      uploadPreparedFile(
+        filename,
+        {
+          ...ticket,
+          signedUrl: ticket.signedUrl.replace(
+            "shortforge-assets",
+            "videlity-assets",
+          ),
+        },
         origin,
         fetchMock,
       ),

@@ -20,7 +20,7 @@ export default function ErrorPage({
         fontFamily: "system-ui",
       }}
     >
-      <p style={{ color: "#ff895d" }}>SHORTFORGE</p>
+      <p style={{ color: "#ff895d" }}>VIDELITY</p>
       <h1>The studio hit a snag.</h1>
       <p>Try reopening the view to reconnect to your saved work.</p>
       <button

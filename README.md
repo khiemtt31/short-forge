@@ -1,6 +1,6 @@
-# ShortForge
+# Videlity
 
-An English-only production hub for **Oops Protocol**: ideas, characters, reference assets, sourced facts, storyboards, Dreamina prompts, production handoffs, and returned results in one workspace.
+An English-only production hub for **Oops Protocol YouTube Shorts and long-form videos**: ideas, characters, reference assets, sourced facts, storyboards, Dreamina prompts, production handoffs, and returned results in one workspace.
 
 Built with Next.js App Router, TypeScript, HeroUI, Motion, and Supabase. The hosted workspace is private to the configured owner. `/demo` uses isolated sample data in your browser.
 
@@ -18,9 +18,19 @@ Open [http://localhost:3000](http://localhost:3000). Review [`.virtual.env`](.vi
 
 ## ChatGPT Plus and Dreamina
 
-The companion links your **separate ChatGPT session** to ShortForge through authenticated MCP tools. Prepare a brief here, brainstorm and execute in ChatGPT using your authorized Dreamina workflow, then report actual progress/results back to the app. Where the external session can transfer downloaded files, the companion can archive originals directly into private Supabase Storage and return durable resource IDs. [Connect the companion](docs/companion.md).
+The companion links your **separate ChatGPT session** to Videlity through authenticated MCP tools. Prepare a brief here, brainstorm and execute in ChatGPT using your authorized Dreamina workflow, then report actual progress/results back to the app. Where the external session can transfer downloaded files, the companion can archive originals directly into private Supabase Storage and return durable resource IDs. [Connect the companion](docs/companion.md).
 
 ChatGPT itself is not embedded. Hosted use of ChatGPT plan inference requires OpenAI access; having a Plus subscription alone does not provision that access. No OpenAI API key, ChatGPT cookies, or Dreamina credentials are collected by this repository. See [integration boundaries](docs/architecture.md#integration-boundaries).
+
+## Two video formats, one workspace
+
+- **YouTube Shorts:** vertical 9:16, 5–180 seconds, retaining the existing two-part prompt workflow.
+- **Long-form YouTube:** landscape 16:9, a 10-minute starting template, longer storyboards, and an expandable scene-prompt list. Planning supports up to 12 hours; this is not a renderer or a guarantee of provider/account upload limits.
+- Format is preserved in templates, duplicates, backups, and production snapshots. Changing format never silently truncates a storyboard.
+- Existing version-one Shorts backups remain readable. Demo drafts load from the former `shortforge:demo:v1` key when no Videlity save exists; the next successful save writes `videlity:demo:v1` and retains the former backup.
+- Existing Supabase table and bucket names stay unchanged. Apply the new additive migration in [database setup](docs/database.md); do not rename or reset cloud storage.
+
+Long-form production requires provider-supported clips and external editing/assembly. Private uploads remain limited to **100 MiB per file**; larger masters can be retained externally as HTTPS references. Videlity does not automatically render, upload, schedule, or publish videos to YouTube.
 
 ## Verify changes
 
@@ -36,6 +46,7 @@ Run typecheck and build sequentially. [Acceptance evidence](docs/acceptance.md) 
 ## Deploy and maintain
 
 - [Documentation index and SDLC](docs/README.md)
+- [Source audit and Videlity adaptation](docs/source-audit.md)
 - [GitHub → Vercel deployment](docs/deployment.md)
 - [Agent roles and handoffs](docs/agents.md)
 - [Product requirements and acceptance criteria](docs/product.md)

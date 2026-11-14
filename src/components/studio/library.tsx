@@ -27,6 +27,7 @@ import {
   resourceCategories,
   resourceKinds,
   resourceSchema,
+  videoFormatSettings,
   type Character,
   type Episode,
   type Resource,
@@ -42,6 +43,7 @@ import {
   SelectField,
   copyText,
   errorText,
+  formatDuration,
   humanize,
   type Notify,
 } from "./ui";
@@ -1109,13 +1111,14 @@ export function Templates({
             </div>
             <div className="template-card-body">
               <span className="eyebrow">
-                {template.episode.durationSeconds} SECONDS /{" "}
+                {videoFormatSettings[template.episode.format].label} ·{" "}
+                {template.episode.aspectRatio} · {formatDuration(template.episode.durationSeconds)} /{" "}
                 {template.episode.beats.length} BEATS
               </span>
               <h3>{template.name}</h3>
               <p>
                 {template.description ||
-                  "A reusable structure for your next Short."}
+                  "A reusable structure for your next video."}
               </p>
               <div className="template-beats">
                 {template.episode.beats.slice(0, 6).map((beat) => (

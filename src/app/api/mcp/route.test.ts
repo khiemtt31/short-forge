@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ authenticate: vi.fn(), services: vi.fn() }));
 vi.mock("@/lib/env", () => ({
   getPublicEnv: () => ({
-    appUrl: "https://shortforge.example.org",
+    appUrl: "https://videlity.example.org",
     supabaseUrl: "https://project.supabase.co",
     publishableKey: "public-key",
   }),
@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 
 function request(body: unknown, origin?: string) {
-  return new Request("https://shortforge.example.org/api/mcp", {
+  return new Request("https://videlity.example.org/api/mcp", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -83,7 +83,7 @@ describe("MCP HTTP route", () => {
     expect(await response.json()).toMatchObject({
       jsonrpc: "2.0",
       id: 1,
-      result: { serverInfo: { name: "shortforge-companion" } },
+      result: { serverInfo: { name: "videlity-companion" } },
     });
   });
 

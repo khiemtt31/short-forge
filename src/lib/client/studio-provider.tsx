@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  MAX_PRODUCTION_BRIEF_LENGTH,
   buildProductionBrief,
   notificationSchema,
   productionReadiness,
@@ -27,7 +28,9 @@ import {
 } from "@/lib/domain";
 import { createWorkspace } from "@/lib/seed";
 
-const DEMO_KEY = "shortforge:demo:v1";
+const DEMO_KEY = "videlity:demo:v1";
+// Keep the former key as a read-only fallback so the rebrand does not lose drafts.
+const LEGACY_DEMO_KEY = "shortforge:demo:v1";
 type User = { id: string; email: string };
 type Studio = {
   workspace: Workspace;
@@ -210,7 +213,9 @@ export function StudioProvider({
     async function initialize() {
       try {
         if (mode === "demo") {
-          const saved = localStorage.getItem(DEMO_KEY);
+          const saved =
+            localStorage.getItem(DEMO_KEY) ??
+            localStorage.getItem(LEGACY_DEMO_KEY);
           if (saved) {
             const parsed = JSON.parse(saved);
             const state = workspaceSchema.parse(parsed.state);
@@ -423,6 +428,11 @@ export function StudioProvider({
           throw new StudioError(
             "This episode already has an active production run.",
           );
+        const brief = buildProductionBrief(episode, current.current.workspace);
+        if (brief.length > MAX_PRODUCTION_BRIEF_LENGTH)
+          throw new StudioError(
+            "This production brief is too large. Shorten the episode or linked resource notes.",
+          );
         const now = new Date().toISOString();
         let run: ProductionRun;
         if (mode === "demo") {
@@ -433,7 +443,7 @@ export function StudioProvider({
             progress: 0,
             message:
               "Local demo job. Connect Supabase and the companion to receive real production updates.",
-            brief: buildProductionBrief(episode, current.current.workspace),
+            brief,
             result: null,
             createdAt: now,
             updatedAt: now,
@@ -532,7 +542,7 @@ export function StudioProvider({
               id: crypto.randomUUID(),
               runId: id,
               episodeId: run.episodeId,
-              title: "Your Short is ready for review",
+              title: "Your video is ready for review",
               message: "Results attached by the creator.",
               read: false,
               createdAt: new Date().toISOString(),

@@ -14,7 +14,7 @@ export default function NotFound() {
         fontFamily: "system-ui",
       }}
     >
-      <p style={{ color: "#ff895d" }}>SHORTFORGE / 404</p>
+      <p style={{ color: "#ff895d" }}>VIDELITY / 404</p>
       <h1>This scene hasn’t been written.</h1>
       <p>Head back to your studio to pick up where you left off.</p>
       <Link style={{ color: "#ff895d" }} href="/">

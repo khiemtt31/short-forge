@@ -71,7 +71,7 @@ export function requireSameOrigin(request: Request): void {
   )
     throw new HttpError(
       403,
-      "This action must originate from your ShortForge app.",
+      "This action must originate from your Videlity app.",
       "ORIGIN_MISMATCH",
     );
 }
@@ -85,8 +85,8 @@ export function safeNextPath(value: string | null | undefined): string {
   )
     return "/";
   try {
-    const parsed = new URL(value, "https://shortforge.invalid");
-    return parsed.origin === "https://shortforge.invalid"
+    const parsed = new URL(value, "https://videlity.invalid");
+    return parsed.origin === "https://videlity.invalid"
       ? parsed.pathname + parsed.search + parsed.hash
       : "/";
   } catch {

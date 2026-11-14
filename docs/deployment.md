@@ -17,7 +17,7 @@ Review staged files before committing. `.virtual.env` is safe to include with em
 
 ## 2. Prepare Supabase
 
-Apply both migrations in order and configure Google owner sign-in using [database](database.md) and [environment](environment.md). Prepare a separate development/preview project if previews will access real data. Do not attach untrusted fork previews to production secrets.
+Apply all migrations in order and configure Google owner sign-in using [database](database.md) and [environment](environment.md). Existing installations add only the pending Videlity migration; preserve storage/table names. Prepare a separate development/preview project if previews will access real data. Do not attach untrusted fork previews to production secrets.
 
 ## 3. Import into Vercel
 

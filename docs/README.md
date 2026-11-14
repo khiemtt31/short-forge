@@ -1,4 +1,4 @@
-# ShortForge documentation
+# Videlity documentation
 
 This is the maintained implementation guide for phase one. Product behavior, code, tests, and these documents must change together. [Acceptance](acceptance.md) is the evidence ledger; a written requirement is not proof that a provider connection or deployment works.
 
@@ -14,6 +14,7 @@ This is the maintained implementation guide for phase one. Product behavior, cod
 
 - [Architecture and trust boundaries](architecture.md)
 - [Architecture decisions](decisions.md)
+- [Source audit and Videlity adaptation](source-audit.md)
 - [Data model and migrations](database.md)
 - [API contracts](api.md)
 - [Design and accessibility](design.md)

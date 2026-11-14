@@ -14,7 +14,7 @@ export async function GET() {
   }
   return json({
     status: "ok",
-    app: "shortforge",
+    app: "videlity",
     configuration: {
       supabase: Boolean(getPublicEnv()),
       owner: ownerConfigured,

@@ -34,7 +34,7 @@ test("MCP rejects unknown origins and does not accept unauthenticated calls", as
     params: {
       protocolVersion: "2025-03-26",
       capabilities: {},
-      clientInfo: { name: "shortforge-e2e", version: "1.0.0" },
+      clientInfo: { name: "videlity-e2e", version: "1.0.0" },
     },
   };
   const forbidden = await request.post("/api/mcp", {

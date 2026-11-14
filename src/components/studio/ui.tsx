@@ -55,11 +55,13 @@ export function SelectField({
   value,
   onChange,
   children,
+  disabled = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   children: ReactNode;
+  disabled?: boolean;
 }) {
   const id = useId();
   return (
@@ -69,6 +71,7 @@ export function SelectField({
         className="sf-input"
         id={id}
         value={value}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
       >
         {children}
@@ -193,6 +196,19 @@ export function SectionHeading({
 }
 export const humanize = (value: string) =>
   value.replaceAll("_", " ").replace(/\b\w/g, (value) => value.toUpperCase());
+export function formatDuration(seconds: number) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "—";
+  const rounded = Math.round(seconds * 10) / 10;
+  const hours = Math.floor(rounded / 3600);
+  const minutes = Math.floor((rounded % 3600) / 60);
+  const remainder = Math.round((rounded % 60) * 10) / 10;
+  const tail = Number.isInteger(remainder)
+    ? String(remainder).padStart(2, "0")
+    : remainder.toFixed(1).padStart(4, "0");
+  return hours
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${tail}`
+    : `${minutes}:${tail}`;
+}
 export function Status({ value }: { value: string }) {
   return (
     <span className={`status status-${value}`}>

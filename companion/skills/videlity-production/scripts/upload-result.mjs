@@ -22,6 +22,7 @@ export async function uploadPreparedFile(
   )
     throw new Error("Configure the trusted HTTPS Supabase storage origin.");
   const target = new URL(ticket.signedUrl);
+  // Persisted bucket identity is unchanged by the Videlity rebrand.
   const expectedPath = `/storage/v1/object/upload/sign/shortforge-assets/${ticket.path.split("/").map(encodeURIComponent).join("/")}`;
   if (
     target.origin !== origin.origin ||
@@ -66,7 +67,7 @@ export async function uploadPreparedFile(
     });
     if (!response.ok)
       throw new Error(
-        `Storage rejected the upload (HTTP ${response.status}). Keep the upload ID and retry or discard it in ShortForge.`,
+        `Storage rejected the upload (HTTP ${response.status}). Keep the upload ID and retry or discard it in Videlity.`,
       );
   } finally {
     stream.destroy();

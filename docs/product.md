@@ -2,7 +2,7 @@
 
 ## Outcome
 
-Give the owner one reliable place to develop an Oops Protocol Short from a rough idea into an executable production brief, retain reusable creative resources, and receive real production results from a separate authorized ChatGPT/Dreamina workflow.
+Give the owner one reliable place to develop an Oops Protocol YouTube Short or long-form video from a rough idea into an executable production brief, retain reusable creative resources, and receive real production results from a separate authorized ChatGPT/Dreamina workflow. The product is named **Videlity**; Oops Protocol remains the owner's channel.
 
 The interface and generated brief are English-only. A public deployment URL serves a private owner workspace. A visibly labeled demo uses browser-local sample data.
 
@@ -22,6 +22,9 @@ The interface and generated brief are English-only. A public deployment URL serv
 | P10 | Execution and results      | The companion reads a selected run, reports progress/failure, returns actual HTTPS outputs, and can archive downloaded files through run-bound direct uploads when its environment supports file transfer. Archived outputs retain durable resource IDs. Completion produces one app notification. Cancelled/terminal runs reject conflicting late updates. |
 | P11 | Backup and portability     | Export validated workspace JSON; import rejects malformed or incompatible data. File binaries, production history, and account tokens are excluded.                                                                                                                                                                                                         |
 | P12 | Deployment and maintenance | Secret-free CI passes; the app builds without credentials. Environment placeholders, migration/runbooks, agent roles, tests, and acceptance evidence are maintained.                                                                                                                                                                                        |
+| P13 | Two-format production | Choose Shorts (9:16, 5–180 seconds) or long-form (16:9, 5–43,200 seconds). Creation supplies suitable defaults; editing never silently discards timing/content. Storyboards reject overlaps and out-of-runtime beats. Long-form uses expandable scene prompts, not a fixed two-clip film. Templates, backups, MCP drafts, and immutable briefs retain the format. Legacy v1 Shorts load without destructive conversion. |
+
+The 12-hour planning ceiling is an application bound, not a verified YouTube account or Dreamina capability. Long-form output requires external clip generation, editing, narration, and assembly. Uploading a private original still has a 100 MiB per-file ceiling; larger originals require a separate storage workflow or link.
 
 ## Publishing and metrics
 

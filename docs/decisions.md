@@ -10,7 +10,7 @@
 
 ## ADR-003 — External ChatGPT companion
 
-**Accepted.** Keep ChatGPT Plus and Dreamina execution in the user's separately authorized session, with MCP tools connecting it to ShortForge. Do not silently substitute paid OpenAI API usage or simulate embedded chat. Hosted inference access and external Dreamina availability cannot be provisioned from source code alone.
+**Accepted.** Keep ChatGPT Plus and Dreamina execution in the user's separately authorized session, with MCP tools connecting it to Videlity. Do not silently substitute paid OpenAI API usage or simulate embedded chat. Hosted inference access and external Dreamina availability cannot be provisioned from source code alone.
 
 ## ADR-004 — Native OAuth instead of custom tokens
 
@@ -27,3 +27,7 @@
 ## ADR-007 — Narrow patched lint dependency
 
 **Accepted.** Override `minimatch` only beneath `@typescript-eslint/typescript-estree` to `^11.0.5`. The initializer resolves an affected 10.x version; the upstream advisory GHSA-g3hv-75wg-m249 identifies 11.0.1 as patched. The parser uses the compatible named `minimatch` export. Preserve Next.js 16.4.5 instead of the audit tool's proposed major downgrade. Lint and type checks verify this override; remove it when the upstream dependency includes a patched version.
+
+## ADR-008 — Videlity and explicit video formats
+
+**Accepted, 2026-11-14.** The owner confirmed adapting the existing app for both Shorts and long-form YouTube, not replacing the working stack. Preserve the pre-adaptation implementation at commit `2082185`. Add a format discriminator, paired aspect ratio, format-aware runtime bounds, and long-form scene prompts. Retain v1 import compatibility through parse defaults and keep historical prompt fields. Keep database/bucket identifiers and existing owner authorization stable; use an additive migration for notification copy and the larger bounded brief. A format change must not silently delete content. This expands planning and handoff, not hosted rendering, automatic YouTube publishing, or embedded paid inference.

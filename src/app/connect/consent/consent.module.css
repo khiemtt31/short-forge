@@ -4,7 +4,7 @@
   place-items: center;
   padding: 32px 20px;
   background:
-    radial-gradient(ellipse at top, #26362a 0, transparent 55%), #101113;
+    radial-gradient(ellipse at top, #3b2b24 0, transparent 55%), #101113;
   color: #f0f1ed;
 }
 .card {
@@ -31,11 +31,11 @@
   height: 32px;
   border-radius: 10px;
   color: #17191c;
-  background: #d9f978;
+  background: #f58c67;
   font-size: 22px;
 }
 .eyebrow {
-  color: #d9f978;
+  color: #f58c67;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 2px;
@@ -102,12 +102,12 @@
   transition: background 0.15s;
 }
 .button {
-  background: #d9f978;
+  background: #f58c67;
   color: #17191c;
   flex: 1;
 }
 .button:hover {
-  background: #e5ff9e;
+  background: #ffa789;
 }
 .secondary {
   background: transparent;
@@ -129,7 +129,7 @@
 }
 .button:focus-visible,
 .secondary:focus-visible {
-  outline: 3px solid #d9f978;
+  outline: 3px solid #f58c67;
   outline-offset: 4px;
 }
 @media (max-width: 480px) {

@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { PostgrestError, type SupabaseClient } from "@supabase/supabase-js";
-import { checkDatabaseError, listNotifications, listRuns } from "./repository";
+import {
+  checkDatabaseError,
+  createRun,
+  listNotifications,
+  listRuns,
+} from "./repository";
+import { MAX_PRODUCTION_BRIEF_LENGTH } from "@/lib/domain";
 
 function mockClient(recent: unknown[], outstanding: unknown[]) {
   let index = 0;
@@ -32,6 +38,39 @@ const row = (id: string, date: string, status = "queued") => ({
 });
 
 describe("production history retrieval and error recovery", () => {
+  it("queues a bounded long-form brief larger than the former Shorts limit", async () => {
+    const brief = "x".repeat(MAX_PRODUCTION_BRIEF_LENGTH);
+    const run = row(
+      "60000000-0000-4000-8000-000000000001",
+      "2026-11-14T00:00:00Z",
+    );
+    const rpc = vi.fn(async () => ({
+      data: [{ ...run, brief }],
+      error: null,
+    }));
+    const client = { rpc } as unknown as SupabaseClient;
+    const result = await createRun(client, ownerId, run.episode_id, brief, 3);
+    expect(result.brief).toBe(brief);
+    expect(rpc).toHaveBeenCalledWith("create_production_run", {
+      p_user_id: ownerId,
+      p_episode_id: run.episode_id,
+      p_brief: brief,
+      p_expected_revision: 3,
+    });
+  });
+  it("rejects an oversized production brief before making a database call", async () => {
+    const rpc = vi.fn();
+    await expect(
+      createRun(
+        { rpc } as unknown as SupabaseClient,
+        ownerId,
+        "50000000-0000-4000-8000-000000000002",
+        "x".repeat(MAX_PRODUCTION_BRIEF_LENGTH + 1),
+        3,
+      ),
+    ).rejects.toMatchObject({ status: 400, code: "BRIEF_TOO_LARGE" });
+    expect(rpc).not.toHaveBeenCalled();
+  });
   it("keeps an old active job discoverable after newer history fills the recent window", async () => {
     const recent = row(
       "60000000-0000-4000-8000-000000000001",

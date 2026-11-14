@@ -18,7 +18,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStudio } from "@/lib/client/studio-provider";
 import {
   buildProductionBrief,
@@ -26,7 +26,10 @@ import {
   episodeSchema,
   episodeStatuses,
   productionReadiness,
+  videoFormats,
+  videoFormatSettings,
   type Episode,
+  type VideoFormat,
   type Workspace,
 } from "@/lib/domain";
 import {
@@ -42,6 +45,7 @@ import {
   copyText,
   downloadJson,
   errorText,
+  formatDuration,
   humanize,
   type Notify,
 } from "./ui";
@@ -59,11 +63,13 @@ export function Ideas({
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [topic, setTopic] = useState("all");
+  const [format, setFormat] = useState("all");
   const episodes = [...workspace.episodes]
     .filter(
       (episode) =>
         (status === "all" || episode.status === status) &&
         (topic === "all" || episode.topic === topic) &&
+        (format === "all" || episode.format === format) &&
         `${episode.title} ${episode.topic} ${episode.concept} ${episode.hook}`
           .toLowerCase()
           .includes(query.toLowerCase()),
@@ -156,6 +162,14 @@ export function Ideas({
               </option>
             ))}
         </SelectField>
+        <SelectField label="Format" value={format} onChange={setFormat}>
+          <option value="all">All formats</option>
+          {videoFormats.map((value) => (
+            <option key={value} value={value}>
+              {videoFormatSettings[value].label}
+            </option>
+          ))}
+        </SelectField>
         <span className="result-count">
           {episodes.length} episode{episodes.length === 1 ? "" : "s"}
         </span>
@@ -170,7 +184,8 @@ export function Ideas({
                 aria-label={`Open ${episode.title}`}
               >
                 <span className="cover-format">
-                  {episode.durationSeconds}s <i /> 9:16
+                  {videoFormatSettings[episode.format].label} <i />{" "}
+                  {formatDuration(episode.durationSeconds)} <i /> {episode.aspectRatio}
                 </span>
                 <span className="cover-glyph">
                   {["?", "✳", "↗", "!"][index % 4]}
@@ -258,12 +273,12 @@ export function Ideas({
       ) : (
         <EmptyState
           title={
-            query || status !== "all" || topic !== "all"
+            query || status !== "all" || topic !== "all" || format !== "all"
               ? "No ideas match just yet"
               : "A blank page. So much possibility."
           }
           description={
-            query || status !== "all" || topic !== "all"
+            query || status !== "all" || topic !== "all" || format !== "all"
               ? "Try another search or loosen your filters."
               : "Start with a strange question or a fact you can’t stop thinking about."
           }
@@ -294,13 +309,22 @@ export function EpisodeEditor({
   const { workspace, updateWorkspace, queueRun, isSaving, runs, mode } =
     useStudio();
   const [draft, setDraft] = useState<Episode>(() => structuredClone(episode));
+  const [source, setSource] = useState(episode);
   const [dirty, setDirty] = useState(false);
+  const editVersion = useRef(0);
   const [tab, setTab] = useState("brief");
   const [error, setError] = useState("");
   const [briefOpen, setBriefOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [queuing, setQueuing] = useState(false);
+  // Refresh pristine content without remounting the editor or resetting its tab.
+  // A changed server prop must never replace an unsaved local draft.
+  if (episode !== source) {
+    setSource(episode);
+    if (!dirty) setDraft(structuredClone(episode));
+  }
   const set = (patch: Partial<Episode>) => {
+    editVersion.current += 1;
     setDraft((value) => ({ ...value, ...patch }));
     setDirty(true);
     onDirtyChange(true);
@@ -314,13 +338,34 @@ export function EpisodeEditor({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  const issues = productionReadiness(draft, workspace);
+  const settings = videoFormatSettings[draft.format];
+  const validation = episodeSchema.safeParse(draft);
+  const validationIssues = validation.success
+    ? []
+    : validation.error.issues.map(
+        (issue) => `${issue.path.join(" → ")}: ${issue.message}`,
+      );
+  const issues = [...productionReadiness(draft, workspace), ...validationIssues];
+  const invalidDuration =
+    !Number.isInteger(draft.durationSeconds) ||
+    draft.durationSeconds < settings.minDuration ||
+    draft.durationSeconds > settings.maxDuration;
+  const timingIssues = validation.success
+    ? []
+    : validation.error.issues
+        .filter((issue) => ["beats", "durationSeconds"].includes(String(issue.path[0])))
+        .map((issue) => `${issue.path.join(" → ")}: ${issue.message}`);
+  const coveredSeconds = draft.beats.reduce(
+    (total, beat) => total + Math.max(0, beat.end - beat.start),
+    0,
+  );
   const activeRun = runs.find(
     (run) =>
       run.episodeId === episode.id &&
       ["queued", "in_progress"].includes(run.status),
   );
   const save = async () => {
+    const submittedVersion = editVersion.current;
     const parsed = episodeSchema.safeParse({
       ...draft,
       updatedAt: new Date().toISOString(),
@@ -340,12 +385,17 @@ export function EpisodeEditor({
           item.id === episode.id ? parsed.data : item,
         ),
       });
-      setDraft(parsed.data);
-      setDirty(false);
-      onDirtyChange(false);
+      const hasNewerEdits = editVersion.current !== submittedVersion;
+      if (!hasNewerEdits) {
+        setDraft(parsed.data);
+        setDirty(false);
+        onDirtyChange(false);
+      }
       setError("");
-      notify("Episode saved.");
-      return true;
+      notify(hasNewerEdits
+        ? "Earlier changes saved. Your newer edits are still unsaved."
+        : "Episode saved.");
+      return !hasNewerEdits;
     } catch (error) {
       setError(errorText(error));
       return false;
@@ -355,13 +405,15 @@ export function EpisodeEditor({
     setQueuing(true);
     try {
       if (dirty && !(await save())) return;
+      const queuedVersion = editVersion.current;
       await queueRun(episode.id);
       notify(
         mode === "demo"
           ? "Demo run queued locally. Connect your cloud workspace for real companion execution."
-          : "Production brief queued. Open your ChatGPT session and use the ShortForge companion.",
+          : "Production brief queued. Open your ChatGPT session and use the Videlity companion.",
       );
-      onProduction();
+      if (editVersion.current === queuedVersion) onProduction();
+      else notify("The saved brief was queued. Your newer edits remain unsaved in this editor.");
     } catch (error) {
       setError(errorText(error));
     } finally {
@@ -374,6 +426,52 @@ export function EpisodeEditor({
         ? draft[key].filter((value) => value !== id)
         : [...draft[key], id],
     });
+  const updateScene = (
+    id: string,
+    patch: { label?: string; prompt?: string },
+  ) =>
+    set({
+      dreamina: {
+        ...draft.dreamina,
+        segments: draft.dreamina.segments.map((item) =>
+          item.id === id ? { ...item, ...patch } : item,
+        ),
+      },
+    });
+  const addScene = () =>
+    set({
+      dreamina: {
+        ...draft.dreamina,
+        segments: [
+          ...draft.dreamina.segments,
+          {
+            id: crypto.randomUUID(),
+            label: `Scene ${draft.dreamina.segments.length + 1}`,
+            prompt: "",
+          },
+        ],
+      },
+    });
+  const removeScene = (id: string) => {
+    const segment = draft.dreamina.segments.find((item) => item.id === id);
+    if (!segment) return;
+    if (
+      (segment.prompt.trim() || segment.label.trim()) &&
+      !window.confirm(`Remove “${segment.label || "this scene"}” and its prompt?`)
+    )
+      return;
+    set({
+      dreamina: {
+        ...draft.dreamina,
+        segments: draft.dreamina.segments.filter((item) => item.id !== id),
+      },
+    });
+  };
+  const timelinePercent = (seconds: number) =>
+    Math.max(
+      0,
+      Math.min(100, (seconds / Math.max(1, draft.durationSeconds)) * 100),
+    );
   return (
     <>
       <button className="back-link" onClick={onClose}>
@@ -383,7 +481,7 @@ export function EpisodeEditor({
         <div>
           <span className="eyebrow">
             EPISODE STUDIO <span className="eyebrow-divider">/</span>{" "}
-            {draft.aspectRatio} · {draft.durationSeconds} SECONDS
+            {settings.label} · {draft.aspectRatio} · {formatDuration(draft.durationSeconds)}
           </span>
           <h1>{draft.title}</h1>
           <div className="editor-subtitle">
@@ -475,6 +573,33 @@ export function EpisodeEditor({
                     placeholder="Science, history, technology…"
                   />
                   <SelectField
+                    label="Video format"
+                    value={draft.format}
+                    onChange={(value) => {
+                      const format = value as VideoFormat;
+                      set({ format, aspectRatio: videoFormatSettings[format].aspectRatio });
+                    }}
+                  >
+                    {videoFormats.map((value) => (
+                      <option key={value} value={value}>
+                        {videoFormatSettings[value].label} · {videoFormatSettings[value].aspectRatio}
+                      </option>
+                    ))}
+                  </SelectField>
+                  <Field
+                    label="Duration in seconds"
+                    type="number"
+                    min={settings.minDuration}
+                    max={settings.maxDuration}
+                    step={1}
+                    value={draft.durationSeconds}
+                    onChange={(value) =>
+                      set({ durationSeconds: Number(value) })
+                    }
+                    hint={`${formatDuration(draft.durationSeconds)} runtime · ${settings.minDuration}–${settings.maxDuration.toLocaleString("en-US")} seconds`}
+                    aria-invalid={invalidDuration}
+                  />
+                  <SelectField
                     label="Stage"
                     value={draft.status}
                     onChange={(status) =>
@@ -487,23 +612,21 @@ export function EpisodeEditor({
                       </option>
                     ))}
                   </SelectField>
-                  <Field
-                    label="Duration in seconds"
-                    type="number"
-                    min={5}
-                    max={180}
-                    value={draft.durationSeconds}
-                    onChange={(value) =>
-                      set({ durationSeconds: Number(value) })
-                    }
-                  />
+                </div>
+                <div className={`format-notice ${invalidDuration ? "needs-attention" : ""}`} role="status">
+                  <strong>{settings.label} · {draft.aspectRatio}</strong>
+                  <p>
+                    Changing format keeps your runtime, storyboard, both Short prompts,
+                    and long-form scene prompts. Nothing is automatically shortened or rewritten.
+                    {invalidDuration && ` Set a whole-second duration between ${settings.minDuration} and ${settings.maxDuration.toLocaleString("en-US")} seconds for this format, and adjust any beats that no longer fit, before saving.`}
+                  </p>
                 </div>
                 <Field
                   label="Core concept"
                   multiline
                   value={draft.concept}
                   onChange={(concept) => set({ concept })}
-                  placeholder="What’s the one thing this Short is about?"
+                  placeholder="What’s the central idea this video explores?"
                 />
                 <Field
                   label="Opening hook"
@@ -701,6 +824,7 @@ export function EpisodeEditor({
                     <Button
                       variant="secondary"
                       size="sm"
+                      isDisabled={draft.beats.length >= 200}
                       onPress={() => {
                         const start = draft.beats.length
                           ? Math.max(...draft.beats.map((beat) => beat.end))
@@ -719,7 +843,7 @@ export function EpisodeEditor({
                               id: crypto.randomUUID(),
                               label: "New beat",
                               start,
-                              end: Math.min(start + 3, draft.durationSeconds),
+                              end: Math.min(start + (draft.format === "short" ? 3 : 30), draft.durationSeconds),
                               visual: "",
                               dialogue: "",
                               audio: "",
@@ -732,12 +856,27 @@ export function EpisodeEditor({
                     </Button>
                   }
                 />
-                <div className="story-timeline" aria-label="Episode timeline">
+                <div className="timing-summary" role="status">
+                  <strong>Target {formatDuration(draft.durationSeconds)}</strong>
+                  <span>{draft.beats.length}/200 beats · Beat durations total {formatDuration(coveredSeconds)}</span>
+                  {timingIssues.length > 0 && (
+                    <ul>
+                      {timingIssues.map((issue, index) => <li key={`${index}-${issue}`}>{issue}</li>)}
+                    </ul>
+                  )}
+                </div>
+                <div
+                  className="story-timeline"
+                  role="img"
+                  aria-label={`Episode timeline preview, target ${formatDuration(draft.durationSeconds)}. Exact times are editable below.`}
+                >
                   {draft.beats.map((beat, index) => (
                     <div
                       key={beat.id}
+                      title={`${beat.label}: ${formatDuration(beat.start)}–${formatDuration(beat.end)}`}
                       style={{
-                        flex: Math.max(1, beat.end - beat.start),
+                        left: `${timelinePercent(beat.start)}%`,
+                        width: `${timelinePercent(beat.end - beat.start)}%`,
                         background: [
                           "#f1815d",
                           "#af9ae4",
@@ -750,7 +889,7 @@ export function EpisodeEditor({
                     >
                       <span>{beat.label}</span>
                       <small>
-                        {beat.start}–{beat.end}s
+                        {formatDuration(beat.start)}–{formatDuration(beat.end)}
                       </small>
                     </div>
                   ))}
@@ -777,9 +916,10 @@ export function EpisodeEditor({
                           label="Start (s)"
                           type="number"
                           min={0}
-                          max={180}
+                          max={settings.maxDuration}
                           step={0.1}
                           value={beat.start}
+                          hint={formatDuration(beat.start)}
                           onChange={(value) =>
                             set({
                               beats: draft.beats.map((item) =>
@@ -794,9 +934,10 @@ export function EpisodeEditor({
                           label="End (s)"
                           type="number"
                           min={0}
-                          max={180}
+                          max={settings.maxDuration}
                           step={0.1}
                           value={beat.end}
+                          hint={formatDuration(beat.end)}
                           onChange={(value) =>
                             set({
                               beats: draft.beats.map((item) =>
@@ -941,63 +1082,122 @@ export function EpisodeEditor({
               <>
                 <SectionHeading
                   title="Ready for the first frame."
-                  description="Two connected 10-second parts. One consistent visual world."
+                    description={
+                      draft.format === "short"
+                        ? "Two connected 10-second parts. One consistent visual world."
+                        : "Plan the shots and scenes for a longer story. Generation remains a separate, creator-approved workflow."
+                    }
                 />
                 <div className="info-callout">
                   <Sparkles size={19} />
                   <p>
-                    These prompts are saved in ShortForge. Generation runs
+                    These prompts are saved in Videlity. Generation runs
                     through Dreamina in your separately authorized ChatGPT
                     session. Your existing Dreamina access and credits apply
                     there.
                   </p>
                 </div>
-                <div className="prompt-section">
-                  <span className="prompt-part">
-                    PART 01 <i /> 10 SECONDS
-                  </span>
-                  <Field
-                    label="Dreamina Part 1 prompt"
-                    multiline
-                    value={draft.dreamina.part1}
-                    onChange={(part1) =>
-                      set({ dreamina: { ...draft.dreamina, part1 } })
-                    }
-                    placeholder="Establish characters, setting, hook, and action. Specify 9:16 framing, approved reference images, camera movement, and the exact last frame."
+                {draft.format === "short" ? (
+                  <ShortPrompts
+                    dreamina={draft.dreamina}
+                    onChange={(dreamina) => set({ dreamina })}
+                    notify={notify}
                   />
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onPress={() => {
-                      void copyText(draft.dreamina.part1, notify);
-                    }}
-                  >
-                    <Copy size={14} /> Copy Part 1
-                  </Button>
-                </div>
-                <div className="prompt-section">
-                  <span className="prompt-part">
-                    PART 02 <i /> 10 SECONDS
-                  </span>
-                  <Field
-                    label="Dreamina Part 2 prompt"
-                    multiline
-                    value={draft.dreamina.part2}
-                    onChange={(part2) =>
-                      set({ dreamina: { ...draft.dreamina, part2 } })
-                    }
-                    placeholder="Continue from Part 1’s final frame. Preserve characters, voice, lighting, props, and camera logic. Deliver the reveal and twist."
-                  />
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onPress={() => {
-                      void copyText(draft.dreamina.part2, notify);
-                    }}
-                  >
-                    <Copy size={14} /> Copy Part 2
-                  </Button>
-                </div>
+                ) : (
+                  <details className="retained-prompts">
+                    <summary>
+                      Preserved Short prompts · not used for long-form readiness
+                    </summary>
+                    <ShortPrompts
+                      dreamina={draft.dreamina}
+                      onChange={(dreamina) => set({ dreamina })}
+                      notify={notify}
+                    />
+                  </details>
+                )}
+                {(draft.format === "long_form" ||
+                  draft.dreamina.segments.length > 0) && (
+                  <div className="form-section">
+                    <SectionHeading
+                      title="Long-form scene prompts"
+                      description={
+                        draft.format === "long_form"
+                          ? "Add at least one named scene and fill every scene prompt before production. Plan clip lengths, 16:9 framing, continuity, and assembly in each prompt."
+                          : "These scene prompts are preserved. Shorts use Part 1 and Part 2 for readiness."
+                      }
+                      action={
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          isDisabled={draft.dreamina.segments.length >= 200}
+                          onPress={addScene}
+                        >
+                          <Plus size={15} /> Add scene prompt
+                        </Button>
+                      }
+                    />
+                    {!draft.dreamina.segments.length && (
+                      <p className="inline-empty">
+                        No scene prompts yet. Break your story into shots that
+                        can be produced and assembled in your external workflow.
+                      </p>
+                    )}
+                    {draft.dreamina.segments.map((segment, index) => (
+                      <section
+                        className="prompt-section"
+                        key={segment.id}
+                        aria-label={`Scene prompt ${index + 1}`}
+                      >
+                        <div className="subsection-heading">
+                          <span className="prompt-part">
+                            SCENE {String(index + 1).padStart(2, "0")}
+                          </span>
+                          <Button
+                            variant="ghost"
+                            isIconOnly
+                            size="sm"
+                            aria-label={`Remove scene prompt ${index + 1}`}
+                            onPress={() => removeScene(segment.id)}
+                          >
+                            <Trash2 size={16} />
+                          </Button>
+                        </div>
+                        <Field
+                          label={`Scene ${index + 1} label`}
+                          value={segment.label}
+                          maxLength={100}
+                          onChange={(label) =>
+                            updateScene(segment.id, { label })
+                          }
+                        />
+                        <Field
+                          label={`Scene ${index + 1} prompt`}
+                          multiline
+                          value={segment.prompt}
+                          maxLength={30000}
+                          placeholder="Describe the scene, target clip length, 16:9 composition, references, camera, dialogue, and how it connects to the next shot."
+                          onChange={(prompt) =>
+                            updateScene(segment.id, { prompt })
+                          }
+                        />
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onPress={() => {
+                            void copyText(segment.prompt, notify);
+                          }}
+                        >
+                          <Copy size={14} /> Copy scene {index + 1}
+                        </Button>
+                      </section>
+                    ))}
+                    <p className="field-hint">
+                      {draft.dreamina.segments.length}/200 scene prompts. A scene
+                      prompt is a production plan, not a claim that Dreamina
+                      generates a full-length video in one pass.
+                    </p>
+                  </div>
+                )}
                 <Field
                   label="Negative prompt & continuity constraints"
                   multiline
@@ -1008,9 +1208,9 @@ export function EpisodeEditor({
                   placeholder="No extra limbs, changing character design, random subtitles, watermarks…"
                 />
                 <p className="field-hint">
-                  The two generated parts total 20 seconds. Your{" "}
-                  {draft.durationSeconds}-second timeline also accounts for
-                  assembly and outro.
+                  {draft.format === "short"
+                    ? "The two planned clips total 20 seconds. Reconcile them with your storyboard, trims, and outro; the app does not automatically account for the difference."
+                    : "Reconcile scene coverage, narration, transitions, and outro against the full storyboard. Assemble and review the final video in your existing editing workflow."}
                 </p>
               </>
             )}
@@ -1046,7 +1246,7 @@ export function EpisodeEditor({
                       },
                     })
                   }
-                  placeholder="#OopsProtocol #Science #Shorts"
+                  placeholder={draft.format === "short" ? "#OopsProtocol #Science #Shorts" : "#OopsProtocol #Science"}
                 />
                 <div className="form-grid">
                   <Field
@@ -1064,7 +1264,7 @@ export function EpisodeEditor({
                     onChange={(publishedUrl) =>
                       set({ publishing: { ...draft.publishing, publishedUrl } })
                     }
-                    placeholder="https://youtube.com/shorts/…"
+                    placeholder={draft.format === "short" ? "https://youtube.com/shorts/…" : "https://www.youtube.com/watch?v=…"}
                   />
                 </div>
                 <div className="info-callout">
@@ -1142,17 +1342,11 @@ export function EpisodeEditor({
                 ? "Give your companion everything it needs for a consistent result."
                 : "The brief has the essentials. You’re in charge of the final go-ahead."}
             </p>
-            <div className="readiness-meter">
-              <span
-                style={{
-                  width: `${((7 - Math.min(7, issues.length)) / 7) * 100}%`,
-                }}
-              />
-            </div>
+            <p className="readiness-count">{issues.length ? `${issues.length} items to review` : settings.label}</p>
             {issues.length ? (
               <ul>
-                {issues.map((issue) => (
-                  <li key={issue}>
+                {issues.map((issue, index) => (
+                  <li key={`${index}-${issue}`}>
                     <span />
                     {issue}
                   </li>
@@ -1239,6 +1433,47 @@ export function EpisodeEditor({
   );
 }
 
+function ShortPrompts({
+  dreamina,
+  onChange,
+  notify,
+}: {
+  dreamina: Episode["dreamina"];
+  onChange: (dreamina: Episode["dreamina"]) => void;
+  notify: Notify;
+}) {
+  return (
+    <>
+      <div className="prompt-section">
+        <span className="prompt-part">PART 01 <i /> 10 SECONDS</span>
+        <Field
+          label="Dreamina Part 1 prompt"
+          multiline
+          value={dreamina.part1}
+          onChange={(part1) => onChange({ ...dreamina, part1 })}
+          placeholder="Establish characters, setting, hook, and action. Specify 9:16 framing, approved reference images, camera movement, and the exact last frame."
+        />
+        <Button variant="ghost" size="sm" onPress={() => { void copyText(dreamina.part1, notify); }}>
+          <Copy size={14} /> Copy Part 1
+        </Button>
+      </div>
+      <div className="prompt-section">
+        <span className="prompt-part">PART 02 <i /> 10 SECONDS</span>
+        <Field
+          label="Dreamina Part 2 prompt"
+          multiline
+          value={dreamina.part2}
+          onChange={(part2) => onChange({ ...dreamina, part2 })}
+          placeholder="Continue from Part 1’s final frame. Preserve characters, voice, lighting, props, and camera logic. Deliver the reveal and twist."
+        />
+        <Button variant="ghost" size="sm" onPress={() => { void copyText(dreamina.part2, notify); }}>
+          <Copy size={14} /> Copy Part 2
+        </Button>
+      </div>
+    </>
+  );
+}
+
 function BriefDialog({
   episode,
   workspace,
@@ -1253,7 +1488,7 @@ function BriefDialog({
   onClose: () => void;
 }) {
   const brief = buildProductionBrief(episode, workspace);
-  const prompt = `Use my ShortForge companion to work on episode ${episode.id}. First read the episode and channel resources. Help me refine the idea, verify the facts, and prepare detailed execution. Use Dreamina only through my separately authorized session and ask before spending credits. Report progress and return real outputs to ShortForge.\n\n${brief}`;
+  const prompt = `Use my Videlity companion to work on episode ${episode.id}. First read the episode and channel resources. Help me refine the idea, verify the facts, and prepare detailed execution. Use Dreamina only through my separately authorized session and ask before spending credits. Report progress and return real outputs to Videlity.\n\n${brief}`;
   return (
     <Dialog
       title="Take the story to ChatGPT."
@@ -1273,7 +1508,7 @@ function BriefDialog({
       <div className="handoff-steps">
         <div>
           <span>1</span>
-          <p>Connect the ShortForge companion from Channel & settings.</p>
+          <p>Connect the Videlity companion from Channel & settings.</p>
         </div>
         <div>
           <span>2</span>
@@ -1313,7 +1548,7 @@ function BriefDialog({
         </a>
       </div>
       <p className="field-hint">
-        ChatGPT and Dreamina keep their own sign-in sessions. ShortForge does
+        ChatGPT and Dreamina keep their own sign-in sessions. Videlity does
         not receive their passwords, cookies, or browser session.
       </p>
     </Dialog>

@@ -292,7 +292,7 @@ code {
   color: var(--sf-coral);
   font-size: 15px;
 }
-.forge-mark {
+.videlity-mark {
   position: relative;
   display: grid;
   width: 33px;
@@ -301,9 +301,8 @@ code {
   border: 1px solid #596449;
   border-radius: 10px;
   color: #dbe4c5;
-  transform: rotate(-7deg);
 }
-.forge-mark i {
+.videlity-mark i {
   position: absolute;
   bottom: 5px;
   right: 5px;
@@ -1202,9 +1201,10 @@ code {
   gap: 13px;
   align-items: flex-end;
   margin: 0 0 25px;
+  flex-wrap: wrap;
 }
 .filter-bar > .sf-field {
-  flex: 0 1 155px;
+  flex: 1 1 130px;
   margin: 0;
   gap: 5px;
 }
@@ -1221,7 +1221,7 @@ code {
   display: flex;
   align-items: center;
   gap: 9px;
-  flex: 1;
+  flex: 2 1 200px;
   padding: 0 12px;
   min-height: 40px;
   background: #1b2117;
@@ -1290,6 +1290,7 @@ code {
 }
 .cover-format {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
   font-size: 8px;
@@ -1672,18 +1673,23 @@ code {
   overflow-y: auto;
 }
 .story-timeline {
-  display: flex;
+  position: relative;
   width: 100%;
   border-radius: 8px;
   overflow: hidden;
   margin-bottom: 27px;
   min-height: 60px;
+  background: #141d10;
 }
 .story-timeline > div {
+  position: absolute;
+  top: 0;
+  bottom: 0;
   padding: 11px 7px;
   color: #252c20;
   min-width: 0;
   border-right: 1px solid #ffffff30;
+  overflow: hidden;
 }
 .story-timeline span {
   display: block;
@@ -4360,4 +4366,62 @@ code {
 /* The studio search row is separate from HeroUI's SearchField composition. */
 .search-field {
   flex-direction: row;
+}
+.format-notice,
+.timing-summary {
+  padding: 15px 17px;
+  margin-bottom: 22px;
+  border: 1px solid #414c32;
+  border-radius: 9px;
+  background: #252f1e;
+}
+.format-notice strong,
+.timing-summary strong {
+  display: block;
+  margin-bottom: 6px;
+  color: #d4dfc4;
+  font-size: 12px;
+}
+.format-notice.needs-attention {
+  border-color: #917046;
+  background: #383022;
+}
+.timing-summary > span {
+  display: block;
+  color: var(--sf-muted);
+  font-size: 12px;
+}
+.timing-summary ul {
+  padding-left: 18px;
+  margin-bottom: 0;
+  color: #f1c396;
+  font-size: 12px;
+}
+.retained-prompts {
+  margin-bottom: 24px;
+  border: 1px solid #414c32;
+  border-radius: 9px;
+  padding: 16px;
+}
+.retained-prompts summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: #c2d1af;
+}
+.retained-prompts[open] summary {
+  margin-bottom: 20px;
+}
+.prompt-section .subsection-heading .prompt-part {
+  margin-bottom: 0;
+}
+.creation-format-hint {
+  margin-top: -8px;
+  margin-bottom: 22px;
+}
+.readiness-count {
+  margin: 18px 0;
+  color: #d2dfbe;
+}
+.run-format {
+  margin-top: 16px;
 }

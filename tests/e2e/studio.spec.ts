@@ -23,7 +23,7 @@ test("creates, edits, filters, and reloads a saved episode", async ({
   await openIdeas(page);
   await page.getByRole("button", { name: "New idea", exact: true }).click();
   const dialog = page.getByRole("dialog", {
-    name: "Every Short starts somewhere.",
+    name: "Every video starts somewhere.",
   });
   await dialog.getByLabel("Working title").fill(title);
   await dialog.getByRole("button", { name: "Create idea" }).click();
@@ -137,7 +137,7 @@ test("protects unsaved channel rules on sidebar and brand navigation", async ({
     .click();
   await expect(channelName).toHaveValue("Unsaved channel direction");
   page.once("dialog", (dialog) => dialog.dismiss());
-  await page.getByLabel("ShortForge home", { exact: true }).click();
+  await page.getByLabel("Videlity home", { exact: true }).click();
   await expect(channelName).toHaveValue("Unsaved channel direction");
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Overview", exact: true }).click();
@@ -181,7 +181,7 @@ test("keyboard tabs expose the storyboard and handoff without pretending to embe
     name: "Take the story to ChatGPT.",
   });
   await expect(handoff.getByLabel("ChatGPT production handoff")).toHaveValue(
-    /Use my ShortForge companion/,
+    /Use my Videlity companion/,
   );
   await expect(
     handoff.getByRole("link", { name: "Open ChatGPT" }),
@@ -258,7 +258,7 @@ test("mobile navigation traps keyboard focus and returns it on Escape", async ({
     exact: true,
   });
   await expect(
-    navigation.getByLabel("ShortForge home", { exact: true }),
+    navigation.getByLabel("Videlity home", { exact: true }),
   ).toBeFocused();
   await expect(page.locator(".sf-workspace")).toHaveAttribute("inert", "");
   await page.keyboard.press("Shift+Tab");
@@ -267,7 +267,7 @@ test("mobile navigation traps keyboard focus and returns it on Escape", async ({
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
-    navigation.getByLabel("ShortForge home", { exact: true }),
+    navigation.getByLabel("Videlity home", { exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(open).toBeFocused();
@@ -281,7 +281,7 @@ test("a valid long episode title stays usable on a narrow screen", async ({
   await page.setViewportSize({ width: 320, height: 800 });
   await page.getByRole("button", { name: "New idea", exact: true }).click();
   const dialog = page.getByRole("dialog", {
-    name: "Every Short starts somewhere.",
+    name: "Every video starts somewhere.",
   });
   await dialog
     .getByLabel("Working title")

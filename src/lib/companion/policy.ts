@@ -23,7 +23,7 @@ export function protectedResourceMetadata(appUrl: string, supabaseUrl: string) {
     authorization_servers: [`${supabaseUrl.replace(/\/$/, "")}/auth/v1`],
     scopes_supported: [...COMPANION_SCOPES],
     bearer_methods_supported: ["header"],
-    resource_name: "ShortForge Companion",
+    resource_name: "Videlity Companion",
   };
 }
 
@@ -49,7 +49,7 @@ export function validateCompanionClaims(
   const audience = typeof claims.aud === "string" ? [claims.aud] : claims.aud;
   if (!Array.isArray(audience) || !audience.includes(options.resource)) {
     throw new Error(
-      "This token was not issued for the ShortForge Companion resource.",
+      "This token was not issued for the Videlity Companion resource.",
     );
   }
   if (typeof claims.exp !== "number" || claims.exp <= now)

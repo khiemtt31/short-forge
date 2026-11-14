@@ -17,6 +17,10 @@ This is the living phase-one delivery ledger. Status meanings: **Implementing** 
 | SF-11 | Independent review, browser QA, regression fixes                  | QA / Reviewer               | All P01–P12; acceptance ledger                          | Local verified |
 | SF-12 | Owner configures Supabase/Google, GitHub and Vercel               | Owner with runbook          | Public and credentialed checks                          | External setup |
 | SF-13 | Owner links ChatGPT companion and executes real Dreamina handoff  | Owner / Integration         | Live run with accessible result and notification        | External setup |
+| VD-01 | Checkpoint existing implementation before Videlity adaptation | Coordinator | Recovery commit `2082185`, private environment excluded | Accepted |
+| VD-02 | Videlity branding and Shorts/long-form editing and templates | Frontend / Backend | P03/P04/P07/P13; format, timeline, scenes, persistence | Local verified |
+| VD-03 | Compatible imports/demo recovery and format-aware companion | Coordinator / Integration | P08/P10/P11/P13; legacy v1, MCP validation and snapshot | Local verified |
+| VD-04 | Integrated QA, independent review, docs and release evidence | QA / Reviewer / Coordinator | Lint, types, 160 unit tests, build, 29 production browser tests | Local verified |
 
 ## Definition of ready
 
@@ -31,3 +35,5 @@ Code is integrated; relevant tests and required checks pass; affected browser fl
 After the initial release, track bugs with reproduction steps and expected behavior. Track enhancements with a concrete outcome and acceptance criteria. Preserve the owner's existing content, approved character assets, and integration choices. Dependency updates, migration changes, and provider API changes follow the same review and verification loop.
 
 Local verification on 2026-11-08: strict lint, TypeScript, 101 automated tests (including both PostgreSQL migrations), and production build passed. Final browser evidence is in [acceptance](acceptance.md). SF-12 and SF-13 remain part of phase-one acceptance; they need owner account configuration and a real public deployment.
+
+Videlity verification on 2026-11-14: strict lint, TypeScript, **160 automated tests** (including all three migrations), production build, **29 production browser tests**, desktop/mobile screenshots, keyboard/reduced motion, and independent review passed. The recovery checkpoint is `2082185`; the verified adaptation is committed locally immediately after it. Hosted migration, real companion consent/import, generation, and deployment are still external acceptance, not inferred from local tests.

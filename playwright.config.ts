@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const production = process.env.SHORTFORGE_E2E_PRODUCTION === "1";
+const production =
+  process.env.VIDELITY_E2E_PRODUCTION === "1" ||
+  process.env.SHORTFORGE_E2E_PRODUCTION === "1";
 
 export default defineConfig({
   testDir: "./tests/e2e",

@@ -1,6 +1,6 @@
 # Design and accessibility
 
-ShortForge is a working creative studio. Prioritize the active episode, its missing production inputs, reusable resources, and the state of real runs. Use English throughout. Keep integration implementation detail in Settings/setup and avoid distracting technical copy in the writing flow.
+Videlity is a working creative studio for YouTube Shorts and long-form videos. Prioritize the active episode, its selected format, missing production inputs, reusable resources, and the state of real runs. Use English throughout. Keep integration implementation detail in Settings/setup and avoid distracting technical copy in the writing flow.
 
 ## Visual system
 
@@ -18,6 +18,8 @@ HeroUI supplies semantic interaction patterns. Motion enhances entry, feedback, 
 - Confirm removal when it destroys useful data; handle resource references without leaving broken selections.
 - Mark sample data and local-only persistence clearly.
 - External links use safe HTTPS URLs and open with appropriate opener isolation.
+- Format, aspect ratio, and runtime remain visible; do not label all episodes as Shorts or display a fixed 9:16 badge for landscape videos.
+- Switching format keeps entered storyboards and prompts. Invalid shorter runtimes require an explicit creator edit, not silent truncation.
 
 ## Browser review
 

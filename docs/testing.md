@@ -21,7 +21,7 @@ Typecheck and build run sequentially because Next.js generates route types. CI i
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | Domain unit tests       | Schema limits, unsafe URLs, reference integrity, readiness, snapshot context, status transitions, template reset behavior                 | Browser interaction or deployed persistence                                  |
 | Server/policy tests     | Owner checks, same-origin writes, body bounds, storage path isolation, OAuth claims, callback validation                                  | Actual Google/Supabase consent or external token issuance                    |
-| PostgreSQL tests        | Both migrations, RLS, revision conflicts, uniqueness, atomic cancellation/completion/replay and upload archival using a PostgreSQL engine | Hosted Supabase configuration, Storage service, Auth Hooks activation        |
+| PostgreSQL tests        | All migrations, RLS, revision conflicts, uniqueness, atomic cancellation/completion/replay and upload archival using a PostgreSQL engine | Hosted Supabase configuration, Storage service, Auth Hooks activation        |
 | Playwright              | Actual demo workflows, reload persistence, validation, responsiveness, keyboard/focus, notifications UI/error handling as exercised       | Real provider login, cloud media upload, ChatGPT access, Dreamina generation |
 | Credentialed acceptance | Real owner/non-owner sessions, storage, OAuth, MCP, external generation, production URL                                                   | Future uptime or provider feature availability                               |
 
@@ -38,6 +38,9 @@ Typecheck and build run sequentially because Next.js generates route types. CI i
 - A discarded upload cannot finalize, and a creator-deleted archived resource cannot be resurrected by a retry.
 - Older active runs stay discoverable outside the recent-history window; stored result IDs open with fresh private links.
 - Demo state and authenticated cloud state stay separate.
+- Legacy Shorts saves/backups load without dropping text/history; the new demo key takes precedence and the former backup remains untouched.
+- Both formats retain their runtime, aspect ratio, scene prompts, and template settings after save/reload/export. Long-form timings beyond 180 seconds work; invalid format/ratio pairs and overlong Shorts fail without data loss.
+- A larger long-form brief is bounded consistently across demo, server validation, and PostgreSQL; oversized queue attempts do not create broken saved runs.
 - Browser refresh/focus observes asynchronous results without resetting unsaved editor content.
 
 ## Evidence discipline

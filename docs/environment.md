@@ -21,7 +21,7 @@ Use the publishable key in the public variable and the secret key only in the se
 
 ## Cloud prerequisites
 
-1. Create a Supabase project, apply both [migrations](database.md), and set `shortforge_auth_config.owner_email` to the same value as `OWNER_EMAIL` through the SQL editor. The database denies access until this owner mapping exists.
+1. Create a Supabase project, apply all [migrations](database.md), and set `shortforge_auth_config.owner_email` to the same value as `OWNER_EMAIL` through the SQL editor. The database denies access until this owner mapping exists. Existing installations retain their tables/bucket and apply only the pending additive migration.
 2. Enable Google in Supabase Auth. Configure a Google OAuth client with the Supabase callback URL. Add your account as an allowed test user if the Google consent app is in testing.
 3. Set Supabase Site URL and allowed redirects. Local callback: `http://localhost:3000/auth/callback`. Production callback: your exact HTTPS origin plus `/auth/callback`.
 4. Set the variables above and restart `npm run dev`.

@@ -53,7 +53,7 @@ jobs:
       - run: npm run build
       - run: npm run test:e2e
         env:
-          SHORTFORGE_E2E_PRODUCTION: "1"
+          VIDELITY_E2E_PRODUCTION: "1"
       - name: Save browser evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

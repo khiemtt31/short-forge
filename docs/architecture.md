@@ -8,7 +8,7 @@ flowchart LR
   App -->|Owner-scoped queries| DB[(Supabase PostgreSQL)]
   Owner -->|Signed direct upload| Storage[(Private Supabase Storage)]
   App -->|Short-lived download URL| Storage
-  Chat[Separate ChatGPT Plus session] -->|OAuth + MCP| MCP[ShortForge /api/mcp]
+  Chat[Separate ChatGPT Plus session] -->|OAuth + MCP| MCP[Videlity /api/mcp]
   MCP -->|Verified owner and audience| DB
   Chat -->|Prepared signed upload, when file transfer is available| Storage
   Chat -->|Existing authorized workflow| Dreamina[Dreamina]
@@ -22,9 +22,13 @@ Next.js App Router supplies the UI, owner routes, OAuth consent page, and statel
 
 Workspace JSON holds channel, characters, resources, episodes, and templates with a schema version. A revision number makes whole-workspace saves optimistic: stale writes return a conflict instead of overwriting newer edits. The editor must preserve its draft on an error.
 
+Version-one episode documents now carry `format: "short" | "long_form"` and a matching `aspectRatio`. Missing format defaults to `short` when parsing historical documents; absent `dreamina.segments` defaults to an empty array. Existing two-part prompts and user-written channel guidelines are retained. Long-form scene prompts are ordered planning data, not claims of provider execution. Production snapshots are bounded to 120,000 characters.
+
 Production runs and notifications are separate database records. Queueing captures an immutable production brief. A later script edit does not silently change the work already authorized in a run. Active-run uniqueness prevents duplicate execution requests for the same episode. Server-side transition rules and atomic database operations protect progress, cancellation, terminal results, and callback replay. Companion upload finalization uses a separate ledger and appends an actual stored resource to the latest workspace atomically, preserving concurrent draft changes. Its revision increment intentionally makes stale editor saves conflict.
 
 The cloud workspace uses authenticated server routes. Demo state is isolated in browser storage and never becomes a cloud-auth bypass or an automatic import into the real workspace. Polling/refresh obtains current run records independently of workspace saves.
+
+The Videlity rebrand preserves `shortforge_auth_config`, `shortforge-assets`, and historical migrations as stable persistence identifiers. Demo reads prefer `videlity:demo:v1`, falling back to `shortforge:demo:v1` only if the current key is absent. A malformed current save reports an error rather than silently replacing it with older data. The legacy key is retained; later saves use the new key.
 
 ## Trust boundaries
 
@@ -36,7 +40,7 @@ The cloud workspace uses authenticated server routes. Demo state is isolated in 
 
 ## Integration boundaries
 
-The companion runs inside the user's separate ChatGPT session. ChatGPT can read authorized context and return draft updates or production results through ShortForge tools. Dreamina executes using the tools/session already authorized there. Neither OAuth consent nor a Plus subscription makes ChatGPT or Dreamina an embedded service in this website.
+The companion runs inside the user's separate ChatGPT session. ChatGPT can read authorized context and return draft updates or production results through Videlity tools. Dreamina executes using the tools/session already authorized there. Neither OAuth consent nor a Plus subscription makes ChatGPT or Dreamina an embedded service in this website.
 
 Direct ChatGPT plan inference in a remotely hosted app has a separate [OpenAI access path](https://developers.openai.com/siwc/token-sharing-open-source). This repository does not assume it is approved, request an OpenAI API key, proxy ChatGPT cookies, or transfer session tokens.
 

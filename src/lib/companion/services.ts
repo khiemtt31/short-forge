@@ -72,7 +72,7 @@ export function createCompanionServices(
         .createSignedUrl(resource.storagePath, 300);
       if (error || !data?.signedUrl)
         throw new Error(
-          "The stored resource is unavailable. Check the original upload in ShortForge.",
+          "The stored resource is unavailable. Check the original upload in Videlity.",
         );
       return {
         url: data.signedUrl,

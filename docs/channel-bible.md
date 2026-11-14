@@ -6,6 +6,8 @@ The existing channel brief names **Oops Protocol**, **Nix**, **Byte**, **Robo**,
 
 The earlier production pattern uses vertical **9:16**, roughly **20–25 seconds**, two separately prepared **10-second Dreamina parts**, CapCut assembly, and the existing reusable outro. These are editable working defaults. Two ten-second clips do not by themselves account for a twenty-five-second final runtime: storyboard, edit, and outro durations must reconcile before export.
 
+Videlity also supports **long-form YouTube in 16:9**. Start from the 10-minute template, develop a fuller opening, chapters/scenes, sourced explanation, payoff, and outro, and prepare an ordered scene-prompt list. Plan provider-supported clips plus external narration/editing/assembly; do not treat the two-part Shorts recipe as a finished long-form production plan. Existing saved channel text is not overwritten by the new starting guidelines.
+
 The current owner decision is **English only**, superseding the earlier Vietnamese interface request.
 
 ## Seeded assumptions to finalize
@@ -20,7 +22,7 @@ For each character, upload the approved turnaround/reference images, palette, ou
 - The first visual creates immediate curiosity.
 - Fictional comedy and the real explanation are distinguishable.
 - Story beats fit the selected runtime without overlaps.
-- Part 2 preserves Part 1's character, location, lighting, and motion continuity.
+- Every continuation/scene preserves the approved character, location, lighting, and motion continuity.
 - English dialogue/captions are legible at phone size.
 - The twist pays off the setup; the approved outro fits the edit.
 - The owner reviews the actual exported video and metadata before publishing.

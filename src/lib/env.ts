@@ -76,7 +76,7 @@ export function requireServerEnv(): ServerEnv {
   const publicEnv = getPublicEnv();
   const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
   if (!publicEnv || isPlaceholder(ownerEmail) || !ownerEmail?.includes("@"))
-    throw new Error("ShortForge cloud configuration is incomplete.");
+    throw new Error("Videlity cloud configuration is incomplete.");
   const candidate = process.env.SUPABASE_SECRET_KEY;
   return {
     ...publicEnv,

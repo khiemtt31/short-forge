@@ -4,10 +4,14 @@ import {
   canTransitionRun,
   createEpisode,
   episodeSchema,
+  MAX_PRODUCTION_BRIEF_LENGTH,
   productionReadiness,
+  productionRunSchema,
   removeResource,
   runResultSchema,
   safeUrlSchema,
+  videoFormats,
+  videoFormatSettings,
   workspaceSchema,
   type Episode,
   type Resource,
@@ -42,6 +46,7 @@ function productionReady(): {
     part1: "Approved opening prompt",
     part2: "Approved continuation prompt",
     negativePrompt: "No continuity drift",
+    segments: [],
   };
   workspace.episodes = [episode];
   return { episode, workspace };
@@ -58,6 +63,12 @@ describe("workspace and production safety", () => {
     expect(productionReadiness(demo.episodes[0], demo).length).toBeGreaterThan(
       0,
     );
+    expect(empty.templates.map((template) => template.episode.format)).toEqual(
+      videoFormats,
+    );
+    expect(empty.channel.guidelines).toContain("9:16");
+    expect(empty.channel.guidelines).toContain("16:9");
+    expect(demo.episodes).toHaveLength(1);
   });
   it("blocks incomplete briefs and unverified claims", () => {
     const { episode, workspace } = productionReady();
@@ -214,5 +225,284 @@ describe("workspace and production safety", () => {
     expect(brief).toContain(
       "Ask the creator before spending credits or publishing",
     );
+  });
+});
+
+describe("backward-compatible Shorts and long-form contracts", () => {
+  it.each(videoFormats)(
+    "creates a valid %s with format-specific defaults and storyboard",
+    (format) => {
+      const episode = createEpisode(undefined, undefined, format);
+      const settings = videoFormatSettings[format];
+      expect(episode.title).toBe("Untitled video");
+      expect(episode.format).toBe(format);
+      expect(episode.durationSeconds).toBe(settings.defaultDuration);
+      expect(episode.aspectRatio).toBe(settings.aspectRatio);
+      expect(episode.beats[0].start).toBe(0);
+      expect(episode.beats.at(-1)!.end).toBe(settings.defaultDuration);
+      expect(episodeSchema.safeParse(episode).success).toBe(true);
+      expect(episode.checklist.at(-1)!.label).toContain(settings.aspectRatio);
+    },
+  );
+
+  it("normalizes old v1 episodes and templates without replacing creator content", () => {
+    const legacy = JSON.parse(JSON.stringify(createWorkspace(true))) as {
+      episodes: Record<string, unknown>[];
+      templates: { episode: Record<string, unknown> }[];
+      channel: Record<string, unknown>;
+    };
+    legacy.templates = legacy.templates.slice(0, 1);
+    const drafts = [
+      ...legacy.episodes,
+      ...legacy.templates.map((template) => template.episode),
+    ];
+    for (const draft of drafts) {
+      delete draft.format;
+      delete (draft.dreamina as Record<string, unknown>).segments;
+      draft.notes = "Original ShortForge notes and the creator's own wording.";
+      (draft.dreamina as Record<string, unknown>).part1 =
+        "The creator's existing first prompt.";
+    }
+    legacy.channel.guidelines = "My original Shorts-only creative guidelines.";
+    const original = structuredClone(legacy);
+    const parsed = workspaceSchema.parse(legacy);
+    expect(legacy).toEqual(original);
+    expect(parsed.schemaVersion).toBe(1);
+    expect(parsed.channel.guidelines).toBe(legacy.channel.guidelines);
+    for (const draft of [
+      ...parsed.episodes,
+      ...parsed.templates.map((template) => template.episode),
+    ]) {
+      expect(draft.format).toBe("short");
+      expect(draft.aspectRatio).toBe("9:16");
+      expect(draft.dreamina.segments).toEqual([]);
+      expect(draft.dreamina.part1).toBe("The creator's existing first prompt.");
+      expect(draft.notes).toBe(
+        "Original ShortForge notes and the creator's own wording.",
+      );
+    }
+    expect(parsed.episodes[0].id).toBe(legacy.episodes[0].id);
+    expect(parsed.episodes[0].createdAt).toBe(legacy.episodes[0].createdAt);
+    expect(workspaceSchema.parse(parsed)).toEqual(parsed);
+  });
+
+  it.each(videoFormats)(
+    "enforces %s duration bounds and the matching aspect ratio",
+    (format) => {
+      const settings = videoFormatSettings[format];
+      const episode = createEpisode("A duration boundary", undefined, format);
+      episode.beats = [];
+      for (const duration of [settings.minDuration, settings.maxDuration]) {
+        episode.durationSeconds = duration;
+        expect(episodeSchema.safeParse(episode).success).toBe(true);
+      }
+      for (const duration of [
+        settings.minDuration - 1,
+        settings.maxDuration + 1,
+        5.5,
+        Number.NaN,
+        Number.POSITIVE_INFINITY,
+      ]) {
+        episode.durationSeconds = duration;
+        expect(episodeSchema.safeParse(episode).success).toBe(false);
+      }
+      episode.durationSeconds = settings.defaultDuration;
+      episode.aspectRatio = format === "short" ? "16:9" : "9:16";
+      expect(episodeSchema.safeParse(episode).success).toBe(false);
+    },
+  );
+
+  it("rejects unknown formats and never infers long-form from an invalid old Short", () => {
+    const episode = createEpisode();
+    expect(
+      episodeSchema.safeParse({ ...episode, format: "long" }).success,
+    ).toBe(false);
+    expect(
+      episodeSchema.safeParse({ ...episode, format: null }).success,
+    ).toBe(false);
+    expect(
+      episodeSchema.safeParse({
+        ...episode,
+        format: undefined,
+        durationSeconds: 600,
+        aspectRatio: "16:9",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("round-trips mixed-format episodes and templates with all scene prompts intact", () => {
+    const workspace = createWorkspace(true);
+    const longForm = createEpisode("A long-form import", undefined, "long_form");
+    longForm.dreamina.segments[0].prompt = "The creator's preserved scene.";
+    workspace.episodes.push(longForm);
+    workspace.templates[1].episode = structuredClone(longForm);
+    const restored = workspaceSchema.parse(
+      JSON.parse(JSON.stringify(workspace)),
+    );
+    expect(restored).toEqual(workspace);
+    expect(restored.episodes.map((episode) => episode.format)).toEqual(
+      videoFormats,
+    );
+  });
+
+  it("accepts 200 long-form storyboard beats but rejects overlap, overflow, and excess beats", () => {
+    const episode = createEpisode("An extended timeline", undefined, "long_form");
+    episode.durationSeconds = 43200;
+    episode.beats = Array.from({ length: 200 }, (_, index) => ({
+      id: crypto.randomUUID(),
+      label: `Scene ${index + 1}`,
+      start: index * 216,
+      end: (index + 1) * 216,
+      visual: "A planned shot",
+      dialogue: "",
+      audio: "",
+    }));
+    expect(episodeSchema.safeParse(episode).success).toBe(true);
+    episode.beats[1].start = 215;
+    expect(episodeSchema.safeParse(episode).success).toBe(false);
+    episode.beats[1].start = 216;
+    episode.durationSeconds = 43199;
+    expect(episodeSchema.safeParse(episode).success).toBe(false);
+    episode.durationSeconds = 43200;
+    episode.beats.at(-1)!.end = 43201;
+    expect(episodeSchema.safeParse(episode).success).toBe(false);
+    episode.beats.at(-1)!.end = 43200;
+    episode.beats.push({
+      ...episode.beats[0],
+      id: crypto.randomUUID(),
+    });
+    expect(episodeSchema.safeParse(episode).success).toBe(false);
+  });
+
+  it("bounds scene prompts and rejects duplicate or malformed scene identifiers", () => {
+    const episode = createEpisode("Many scenes", undefined, "long_form");
+    episode.dreamina.segments = Array.from({ length: 200 }, (_, index) => ({
+      id: crypto.randomUUID(),
+      label: `Scene ${index + 1}`,
+      prompt: "The creator's planned scene.",
+    }));
+    expect(episodeSchema.safeParse(episode).success).toBe(true);
+    episode.dreamina.segments[1].id = episode.dreamina.segments[0].id;
+    expect(episodeSchema.safeParse(episode).success).toBe(false);
+    episode.dreamina.segments[1].id = "not-a-uuid";
+    expect(episodeSchema.safeParse(episode).success).toBe(false);
+    episode.dreamina.segments[1].id = crypto.randomUUID();
+    episode.dreamina.segments[1].label = " ";
+    expect(episodeSchema.safeParse(episode).success).toBe(false);
+    episode.dreamina.segments[1].label = "Scene 2";
+    episode.dreamina.segments.push({
+      id: crypto.randomUUID(),
+      label: "One scene too many",
+      prompt: "",
+    });
+    expect(episodeSchema.safeParse(episode).success).toBe(false);
+  });
+
+  it("requires long-form scene prompts instead of the legacy two-clip workflow", () => {
+    const { episode, workspace } = productionReady();
+    episode.format = "long_form";
+    episode.aspectRatio = "16:9";
+    episode.durationSeconds = 600;
+    expect(productionReadiness(episode, workspace)).toContain(
+      "Prepare a Dreamina prompt for every planned scene.",
+    );
+    episode.dreamina.segments = [
+      {
+        id: crypto.randomUUID(),
+        label: "The opening scene",
+        prompt: "A planned opening shot, assembled with other material.",
+      },
+      { id: crypto.randomUUID(), label: "The next scene", prompt: " " },
+    ];
+    expect(productionReadiness(episode, workspace)).toContain(
+      "Prepare a Dreamina prompt for every planned scene.",
+    );
+    episode.dreamina.segments[1].prompt = "A continuation shot.";
+    episode.dreamina.part1 = "";
+    episode.dreamina.part2 = "";
+    expect(productionReadiness(episode, workspace)).toEqual([]);
+    episode.format = "short";
+    episode.aspectRatio = "9:16";
+    episode.durationSeconds = 25;
+    expect(productionReadiness(episode, workspace)).toContain(
+      "Prepare both Dreamina prompts.",
+    );
+  });
+
+  it("clones a long-form template without shared scene edits or retained publishing state", () => {
+    const template = createEpisode("A long-form template", undefined, "long_form");
+    template.status = "published";
+    template.publishing.publishedUrl = "https://www.youtube.com/watch?v=example";
+    template.publishing.scheduledAt = "2026-11-14T10:00";
+    template.metrics.views = 200;
+    template.dreamina.segments[0].prompt = "Approved opening.";
+    const clone = createEpisode("A new investigation", template);
+    expect(clone.format).toBe("long_form");
+    expect(clone.aspectRatio).toBe("16:9");
+    expect(clone.durationSeconds).toBe(600);
+    expect(clone.status).toBe("idea");
+    expect(clone.publishing.publishedUrl).toBe("");
+    expect(clone.publishing.scheduledAt).toBe("");
+    expect(clone.metrics).toEqual({ views: 0, likes: 0, retention: 0 });
+    clone.dreamina.segments[0].prompt = "An independently edited opening.";
+    expect(template.dreamina.segments[0].prompt).toBe("Approved opening.");
+    expect(episodeSchema.safeParse(clone).success).toBe(true);
+  });
+
+  it("exports format-specific prompts and never describes scene clips as a full-length render", () => {
+    const workspace = createWorkspace(false);
+    const episode = createEpisode("An extended brief", undefined, "long_form");
+    episode.dreamina.segments[0].prompt =
+      "The creator's first landscape scene prompt.";
+    episode.dreamina.part1 = "Preserved legacy prompt, not a long-form scene.";
+    const brief = buildProductionBrief(episode, workspace);
+    expect(brief).toContain("Format: YouTube video");
+    expect(brief).toContain("Aspect ratio: 16:9");
+    expect(brief).toContain("Target runtime: 600 seconds");
+    expect(brief).toContain("Scene 1: Opening hook");
+    expect(brief).toContain(episode.dreamina.segments[0].id);
+    expect(brief).toContain(episode.dreamina.segments[0].prompt);
+    expect(brief).not.toContain("Dreamina Part 1 (10 seconds)");
+    expect(brief).not.toContain(episode.dreamina.part1);
+    expect(brief).toContain("not a single full-length Dreamina render");
+    expect(brief).toContain("Report delivered clips as clips");
+    expect(brief).toContain("Only report a full-length final video");
+    expect(brief).toContain("separately authorized");
+    expect(brief).toContain("Videlity companion tools");
+    const short = buildProductionBrief(createEpisode(), workspace);
+    expect(short).toContain("Format: YouTube Short");
+    expect(short).toContain("Aspect ratio: 9:16");
+    expect(short).toContain("Dreamina Part 2 (10 seconds)");
+  });
+
+  it("accepts bounded extended snapshots without expanding unrelated text fields", () => {
+    const run = {
+      id: crypto.randomUUID(),
+      episodeId: crypto.randomUUID(),
+      status: "queued",
+      progress: 0,
+      message: "Waiting for the creator's authorized session.",
+      brief: "B".repeat(MAX_PRODUCTION_BRIEF_LENGTH),
+      result: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    expect(MAX_PRODUCTION_BRIEF_LENGTH).toBe(120000);
+    expect(productionRunSchema.safeParse(run).success).toBe(true);
+    expect(
+      productionRunSchema.safeParse({ ...run, brief: run.brief + "B" }).success,
+    ).toBe(false);
+    const episode = createEpisode();
+    episode.notes = "N".repeat(30001);
+    expect(episodeSchema.safeParse(episode).success).toBe(false);
+    episode.notes = "";
+    episode.dreamina.segments = [
+      {
+        id: crypto.randomUUID(),
+        label: "A scene prompt",
+        prompt: "P".repeat(30001),
+      },
+    ];
+    expect(episodeSchema.safeParse(episode).success).toBe(false);
   });
 });

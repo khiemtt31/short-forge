@@ -1,6 +1,6 @@
-# ShortForge agent contract
+# Videlity agent contract
 
-Read this file and the relevant documentation before planning or editing. Preserve the user's scope: an English-only, personal Oops Protocol production hub using Next.js, HeroUI, Motion, and Supabase. Use the user's ChatGPT Plus session through the companion integration; do not replace it with a billed OpenAI API or pretend a ChatGPT/Dreamina session is embedded.
+Read this file and the relevant documentation before planning or editing. Preserve the user's scope: Videlity, an English-only, personal Oops Protocol production hub for YouTube Shorts and long-form videos using Next.js, HeroUI, Motion, and Supabase. Use the user's ChatGPT Plus session through the companion integration; do not replace it with a billed OpenAI API or pretend a ChatGPT/Dreamina session is embedded. Preserve legacy drafts and the existing Supabase table/bucket identities when rebranding.
 
 ## Delivery and roles
 

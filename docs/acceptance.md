@@ -1,5 +1,39 @@
 # Acceptance evidence
 
+## Videlity adaptation — 2026-11-14
+
+Scope confirmed by the owner: rename the app to Videlity and adapt existing functionality for YouTube Shorts plus long-form videos. Pre-adaptation checkpoint: **`2082185`**. [Source diagnosis and boundaries](source-audit.md).
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| Recovery checkpoint | Passed | Existing implementation committed before any adaptation; private environment files excluded |
+| Environment guards | Passed / expected failure | Empty demo configuration is allowed; `npm run env:check -- --require-cloud` exits 1 with variable names only |
+| Lint | Passed | `npm run lint -- --max-warnings 0`; zero warnings |
+| Typecheck | Passed | `npm run typecheck`; completed before production build |
+| Unit tests and coverage | Passed | `npm run test:coverage`: 160 tests in 20 files. Selected core: 76.23% statements, 75.67% branches, 76.69% lines. Includes eight editor tests with a mocked provider, app-route tests with mocked owner/database services, MCP round-trips, offline packaging, and demo storage recovery |
+| PostgreSQL migrations / state | Passed locally | 17 tests execute all three actual migrations in PGlite with modeled Supabase Auth/Storage; includes RLS/isolation, stale saves, cancellation/replay, archival, immutable long-form briefs and the replaced function's permissions |
+| Production build | Passed | `npm run build`, Next.js 16.4.5, with Supabase URL/publishable/secret/owner explicitly empty and `NEXT_PUBLIC_APP_URL=http://127.0.0.1:3100`; no cloud credentials or provider execution |
+| Production browser flows | Passed | `VIDELITY_E2E_PRODUCTION=1 npm run test:e2e`: **29/29 Chromium tests**, 28.8 seconds. Includes long-form creation/reload, timings beyond 180 seconds, scene add/edit/confirmed removal, format filters, template/duplicate/export behavior, readiness, immutable snapshots, legacy storage/backups, malformed imports, cancellation and fixture-result notifications |
+| Desktop / mobile / keyboard / reduced motion | Passed within demo scope | 1440×1000 desktop and 390×844 mobile editor flows; keyboard tab arrows, scene input traversal, Enter actions, navigation focus trap/Escape and reduced-motion checks; existing 320px long-title regression passes. No horizontal overflow observed; viewport and full-page screenshots inspected |
+| Independent review | Passed within local scope | Reviewer inspected domain/provider/server/SQL, companion packaging/MCP/auth, editor state, format switching and documentation against `2082185`; no actionable findings. Static review does not prove hosted/provider behavior |
+| Credential-pattern scan / whitespace | Passed | No unexpected matches in versionable files; two explicitly synthetic test fixtures reviewed. Private `.env` remains ignored; `git diff --check` passes |
+| Hosted migration, OAuth, Dreamina, deployment | Not verified | No credentialed provider/deployment result claimed |
+
+Environment: macOS, Node.js **22.23.1**. The pre-adaptation checkpoint and the verified Videlity adaptation are committed locally; nothing was pushed, installed into ChatGPT, migrated to a hosted database, or deployed.
+
+Browser QA was prepared by the QA specialist and completed by the coordinator after the specialist session was interrupted. The initial browser run found four ambiguous test locators matching the application alert plus Next.js's route announcer (and the import toast). Selectors were scoped to the expected error text; the full suite then passed. No application behavior was changed to suppress those errors.
+
+Screenshot evidence (local generated artifacts, not committed):
+
+- `test-results/studio-desktop.png`, `test-results/studio-mobile.png`
+- `test-results/long-editor-desktop-storyboard-viewport.png`, `test-results/long-editor-desktop-scenes-viewport.png`
+- `test-results/long-editor-mobile-storyboard-viewport.png`, `test-results/long-editor-mobile-scenes-viewport.png`
+- Matching `long-editor-{desktop,mobile}-{storyboard,scenes}.png` full-page captures. Viewport captures confirm fixed desktop navigation, which Chromium can omit from long full-page captures.
+
+The following 2026-11-08 ledger is retained as **historical baseline evidence**, not a claim that the Videlity changes have already passed those checks.
+
+## Historical ShortForge baseline
+
 Local implementation evidence was refreshed on **2026-11-08**. The integrated source passes the checks below. Hosted account connections and deployment remain phase-one acceptance steps after the owner configures the environment; no external pass is inferred from local source or mocks.
 
 ## Automated and local evidence
@@ -22,13 +56,13 @@ Local implementation evidence was refreshed on **2026-11-08**. The integrated so
 
 These require the owner's configured Supabase/Google accounts and are **not yet verified**.
 
-1. Apply `202611070001_initial.sql` and `202611070002_companion_uploads.sql` to the intended development project and configure `shortforge_auth_config.owner_email` to match `OWNER_EMAIL`; record project/environment, never secret values.
+1. Apply all three migrations listed in [database setup](database.md), including `202611140001_videlity_video_formats.sql`, to the intended development project and configure `shortforge_auth_config.owner_email` to match `OWNER_EMAIL`; record project/environment, never secret values. An existing installation applies only pending migrations without renaming/resetting cloud data.
 2. Configure Google and sign in as `OWNER_EMAIL`. Create/edit a real episode, reload, and confirm persistence. Sign out: private APIs reject access.
 3. Sign in with a different verified Google account. Confirm all private workspace/file/run routes deny it and no owner data appears.
 4. Upload a supported image and video through direct private storage. Open/download after reload. Try another owner's path, an unreferenced path, unsupported MIME, oversized metadata, and unauthenticated download.
 5. Edit the same workspace from two tabs. Save tab A then tab B. Confirm B receives a conflict and retains its local edits; no silent overwrite.
 6. Export metadata, change a harmless draft, import the export, and verify the intended restore. Invalid JSON/IDs/URLs must leave existing data intact. Confirm originals remain separately backed up.
-7. Complete an episode's readiness inputs, queue it, then try queueing it again. Confirm only one active run and an immutable brief snapshot.
+7. Complete both a Short's two-part inputs and a long-form video's scene-prompt inputs; save/reload each and verify format, ratio, runtime, and prompts. Queue each, then try queueing it again. Confirm only one active run per episode and immutable brief snapshots. Verify the additive migration permits a brief over 30,000 characters within the new 120,000-character bound.
 8. Cancel a run and submit a late progress/completion update. Confirm it stays cancelled. Retry an identical real completion callback and confirm one result/notification.
 
 ## Real ChatGPT / Dreamina checks
@@ -39,7 +73,7 @@ These require the final HTTPS origin, native OAuth setup, the owner's ChatGPT ac
 2. Add the MCP connection in ChatGPT, complete owner consent, and call `get_profile`. Record the returned account match without storing credentials.
 3. Read an episode and a private reference through tools; authorize a draft edit and verify its saved revision in the app. A stale revision must conflict.
 4. Ask ChatGPT to execute one queued run with the already-authorized Dreamina workflow. Observe real provider progress and return an actual usable output.
-5. Keep ShortForge open and verify status/notification refresh. Foreground polling is approximately 15 seconds, with additional focus/visibility refresh; it is not guaranteed push delivery when the browser is closed.
+5. Keep Videlity open and verify status/notification refresh for both formats. Foreground polling is approximately 15 seconds, with additional focus/visibility refresh; it is not guaranteed push delivery when the browser is closed.
 6. Review returned media. If the result is an external link, upload the original to Resources and confirm private stored-file access after reload.
 7. Revoke the companion grant and confirm refresh/reconnection is denied without new consent. Existing access tokens may remain valid until expiry; verify denial after that lifetime too. Confirm app sign-out alone is not documented as grant revocation.
 
@@ -58,7 +92,7 @@ Deployment is **not yet verified**. The owner has not supplied/configured produc
 
 | Field                       | Value                                                                                                       |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Source commit               | Implementation remains uncommitted; no implementation push requested                                        |
+| Source checkpoint           | `2082185` — pre-Videlity implementation; no push/deployment requested                                        |
 | Production URL              | Not deployed; configure accounts and follow the deployment runbook                                          |
 | Supabase migration applied  | Pending owner setup                                                                                         |
 | Google owner access         | Pending owner setup                                                                                         |

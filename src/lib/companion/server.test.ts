@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createEpisode, type ProductionRun } from "@/lib/domain";
+import {
+  createEpisode,
+  type Episode,
+  type ProductionRun,
+  type Workspace,
+} from "@/lib/domain";
 import { createWorkspace } from "@/lib/seed";
 import { createCompanionServer, type CompanionServices } from "./server";
 
@@ -25,7 +30,34 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
 
-async function setup() {
+function longFormEpisode(): Episode {
+  return {
+    ...structuredClone(episode),
+    format: "long_form",
+    aspectRatio: "16:9",
+    durationSeconds: 900,
+    beats: [
+      {
+        ...episode.beats[0],
+        start: 0,
+        end: 300,
+        visual: "Landscape opening scene.",
+      },
+    ],
+    dreamina: {
+      part1: "",
+      part2: "",
+      negativePrompt: "No unreadable text.",
+      segments: [1, 2, 3].map((number) => ({
+        id: `70000000-0000-4000-8000-00000000000${number}`,
+        label: `Scene ${number}`,
+        prompt: `Approved landscape scene ${number} prompt.`,
+      })),
+    },
+  };
+}
+
+async function setup(workspace: Workspace = state) {
   const services: CompanionServices = {
     profile: {
       id: "verified-owner",
@@ -33,7 +65,7 @@ async function setup() {
       name: "Owner",
     },
     readWorkspace: vi.fn(async () => ({
-      state: structuredClone(state),
+      state: structuredClone(workspace),
       revision: 4,
     })),
     saveWorkspace: vi.fn(async () => 5),
@@ -70,7 +102,7 @@ async function setup() {
   };
   const server = createCompanionServer(services);
   const client = new Client({
-    name: "shortforge-test-client",
+    name: "videlity-test-client",
     version: "1.0.0",
   });
   const [clientTransport, serverTransport] =
@@ -160,6 +192,125 @@ describe("authenticated companion tool contract", () => {
     );
   });
 
+  it("preserves long-form format, landscape runtime and every scene prompt through MCP saves", async () => {
+    const longForm = longFormEpisode();
+    const { client, services } = await setup({
+      ...state,
+      episodes: [longForm],
+    });
+    const read = await client.callTool({
+      name: "get_episode",
+      arguments: { episodeId: longForm.id },
+    });
+    expect(read.structuredContent).toMatchObject({ episode: longForm });
+    const updated = { ...longForm, title: "Revised long-form title" };
+    const saved = await client.callTool({
+      name: "save_episode_draft",
+      arguments: { expectedRevision: 4, episode: updated },
+    });
+    expect(saved.isError).not.toBe(true);
+    expect(services.saveWorkspace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        episodes: [
+          expect.objectContaining({
+            title: updated.title,
+            format: "long_form",
+            aspectRatio: "16:9",
+            durationSeconds: 900,
+            beats: longForm.beats,
+            dreamina: longForm.dreamina,
+          }),
+        ],
+      }),
+      4,
+    );
+  });
+
+  it("advertises format and runtime in context for Short and long-form drafts", async () => {
+    const longForm = {
+      ...longFormEpisode(),
+      id: "30000000-0000-4000-8000-000000000002",
+    };
+    const { client } = await setup({
+      ...state,
+      episodes: [episode, longForm],
+    });
+    const context = await client.callTool({
+      name: "get_workspace_context",
+      arguments: {},
+    });
+    expect(context.structuredContent).toMatchObject({
+      episodes: [
+        {
+          id: episode.id,
+          format: "short",
+          aspectRatio: "9:16",
+          durationSeconds: episode.durationSeconds,
+        },
+        {
+          id: longForm.id,
+          format: "long_form",
+          aspectRatio: "16:9",
+          durationSeconds: 900,
+        },
+      ],
+    });
+  });
+
+  it("accepts legacy version-1 Short saves without dropping the original prompts", async () => {
+    const { client, services } = await setup();
+    const legacy: Partial<Episode> = structuredClone(episode);
+    delete legacy.format;
+    const prompts: Partial<Episode["dreamina"]> = {
+      ...episode.dreamina,
+      part1: "Original Short opening.",
+      part2: "Original Short ending.",
+    };
+    delete prompts.segments;
+    const saved = await client.callTool({
+      name: "save_episode_draft",
+      arguments: {
+        expectedRevision: 4,
+        episode: { ...legacy, dreamina: prompts },
+      },
+    });
+    expect(saved.isError).not.toBe(true);
+    expect(services.saveWorkspace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        episodes: [
+          expect.objectContaining({
+            format: "short",
+            aspectRatio: "9:16",
+            dreamina: expect.objectContaining({
+              part1: prompts.part1,
+              part2: prompts.part2,
+              segments: [],
+            }),
+          }),
+        ],
+      }),
+      4,
+    );
+  });
+
+  it.each([
+    { format: "long_form", aspectRatio: "9:16", durationSeconds: 900 },
+    { format: "short", aspectRatio: "16:9", durationSeconds: 60 },
+    { format: "short", aspectRatio: "9:16", durationSeconds: 181 },
+    { format: "long_form", aspectRatio: "16:9", durationSeconds: 43201 },
+  ])("rejects invalid format settings without saving: %j", async (settings) => {
+    const { client, services } = await setup();
+    const saved = await client.callTool({
+      name: "save_episode_draft",
+      arguments: {
+        expectedRevision: 4,
+        episode: { ...episode, ...settings },
+      },
+    });
+    expect(saved.isError).toBe(true);
+    expect(services.saveWorkspace).not.toHaveBeenCalled();
+  });
+
   it("does not let a draft edit start production", async () => {
     const { client, services } = await setup();
     const result = await client.callTool({
@@ -199,7 +350,7 @@ describe("authenticated companion tool contract", () => {
   it("delivers a real HTTPS result and keeps archival status explicit", async () => {
     const { client, services } = await setup();
     const productionResult = {
-      summary: "The provider finished both clips.",
+      summary: "The provider finished the requested clip.",
       outputs: [
         {
           label: "Part 1",
@@ -228,6 +379,29 @@ describe("authenticated companion tool contract", () => {
     });
   });
 
+  it("delivers several approved scene clips with explicit remaining assembly", async () => {
+    const { client, services } = await setup();
+    const productionResult = {
+      summary: "The three requested scene clips are ready for the creator.",
+      outputs: [1, 2, 3].map((number) => ({
+        label: `Scene ${number}`,
+        kind: "video",
+        url: `https://dreamina.capcut.com/result/scene-${number}`,
+      })),
+      notes:
+        "Clip-only handoff as requested. Final landscape assembly, captions and export have not been performed.",
+    };
+    const delivered = await client.callTool({
+      name: "complete_production",
+      arguments: { runId: run.id, result: productionResult },
+    });
+    expect(delivered.isError).not.toBe(true);
+    expect(services.transitionRun).toHaveBeenCalledWith(
+      run.id,
+      expect.objectContaining({ result: productionResult }),
+    );
+  });
+
   it("prepares a byte-transfer capability without claiming an uploaded file", async () => {
     const { client, services } = await setup();
     const input = {
@@ -236,7 +410,7 @@ describe("authenticated companion tool contract", () => {
       filename: "actual.mp4",
       mimeType: "video/mp4",
       size: 50,
-      title: "Final Short",
+      title: "Approved scene clip",
     };
     const prepared = await client.callTool({
       name: "prepare_result_upload",

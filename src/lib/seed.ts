@@ -55,20 +55,29 @@ export function createWorkspace(withExamples = false): Workspace {
     "One surprising, verified fact triggers an absurd character reaction.";
   base.synopsis =
     "Hook → setup → accurate knowledge reveal → joke → unexpected twist → existing outro.";
+  const longForm = createEpisode(
+    "An extended Oops Protocol investigation",
+    undefined,
+    "long_form",
+  );
+  longForm.concept =
+    "Develop a researched question through several connected character experiments.";
+  longForm.synopsis =
+    "Opening question → sourced explanation → escalating experiments → consequence → recap and existing outro.";
   const state: Workspace = {
     schemaVersion: 1,
     channel: {
       name: "Oops Protocol",
       tagline: "Smart facts. Questionable decisions.",
       description:
-        "Intelligent animated comedy that turns accurate science, history, and technology into surprising short stories.",
+        "Intelligent animated comedy that turns accurate science, history, and technology into YouTube Shorts and longer stories.",
       audience:
         "Curious viewers who enjoy fast visual storytelling and absurd comedy.",
       tone: "Curious, witty, visual, and unexpected. One clear fact and a memorable twist.",
       language: "English",
       youtubeUrl: "",
       guidelines:
-        "Vertical 9:16. Aim for 20–25 seconds. Strong immediate hook. Verify educational claims and retain sources. Maintain character and voice continuity. Dreamina Part 1 and Part 2 are 10 seconds each; account for outro and assembly separately. Reuse the existing outro. Prefer affordable tools. Require creator review before publishing.",
+        "Plan YouTube Shorts in vertical 9:16, usually 20–25 seconds, and long-form YouTube videos in landscape 16:9 with a deliberate chapter and scene structure. Use a strong opening hook. Verify educational claims and retain sources. Maintain character and voice continuity. Shorts use Dreamina Part 1 and Part 2, planned as 10-second clips; account for outro and assembly separately. Long-form videos need individual scene prompts, provider-supported clips, and external editing, narration, and assembly; do not claim Dreamina renders the entire runtime in one generation. Reuse the existing outro. Prefer affordable tools. Require creator review before publishing.",
     },
     characters,
     resources: [],
@@ -80,6 +89,13 @@ export function createWorkspace(withExamples = false): Workspace {
         description:
           "Hook, reveal, joke, twist, and a reusable outro. Two Dreamina parts.",
         episode: base,
+      },
+      {
+        id: "20000000-0000-4000-8000-000000000002",
+        name: "The Oops Protocol deep dive",
+        description:
+          "A landscape investigation with sourced chapters, scene clips, and external assembly.",
+        episode: longForm,
       },
     ],
   };

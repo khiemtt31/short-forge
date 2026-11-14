@@ -8,7 +8,7 @@ import { getServerSupabase } from "@/lib/supabase/server";
 import styles from "./consent.module.css";
 
 export const metadata: Metadata = {
-  title: "Authorize companion · ShortForge",
+  title: "Authorize companion · Videlity",
   robots: { index: false, follow: false },
 };
 export const dynamic = "force-dynamic";
@@ -101,9 +101,9 @@ function Frame({ children }: { children: React.ReactNode }) {
       <section className={styles.card}>
         <div className={styles.brand}>
           <span className={styles.mark} aria-hidden>
-            ϟ
+            V
           </span>{" "}
-          ShortForge
+          Videlity
         </div>
         {children}
       </section>
@@ -130,7 +130,7 @@ export default async function ConsentPage({
         </p>
         <div className={styles.buttons}>
           <Link className={styles.button} href="/">
-            Return to ShortForge
+            Return to Videlity
           </Link>
         </div>
       </Frame>
@@ -141,13 +141,13 @@ export default async function ConsentPage({
         <span className={styles.eyebrow}>Companion authorization</span>
         <h1>Start from ChatGPT.</h1>
         <p>
-          Add your ShortForge MCP endpoint in ChatGPT Plugins. Its secure
+          Add your Videlity MCP endpoint in ChatGPT Plugins. Its secure
           account linking flow will open this page with a valid authorization
           request.
         </p>
         <div className={styles.buttons}>
           <Link className={styles.button} href="/">
-            Return to ShortForge
+            Return to Videlity
           </Link>
         </div>
       </Frame>
@@ -168,10 +168,10 @@ export default async function ConsentPage({
     return (
       <Frame>
         <span className={styles.eyebrow}>Authorize your workspace</span>
-        <h1>Sign in to ShortForge.</h1>
+        <h1>Sign in to Videlity.</h1>
         <p>
           Use the Google account configured as this workspace’s owner. This
-          links your ShortForge data to a separate ChatGPT session.
+          links your Videlity data to a separate ChatGPT session.
         </p>
         {account.user && (
           <p className={styles.error}>
@@ -208,12 +208,12 @@ export default async function ConsentPage({
         <h1>Start the connection again.</h1>
         <p>
           This request expired or could not be verified. Return to ChatGPT and
-          reconnect the ShortForge MCP server. If it keeps happening, check the
+          reconnect the Videlity MCP server. If it keeps happening, check the
           Supabase OAuth settings.
         </p>
         <div className={styles.buttons}>
           <Link className={styles.button} href="/">
-            Return to ShortForge
+            Return to Videlity
           </Link>
         </div>
       </Frame>
@@ -231,7 +231,7 @@ export default async function ConsentPage({
     <Frame>
       <span className={styles.eyebrow}>Your approval is required</span>
       <h1>Connect {data.client.name || "this client"}?</h1>
-      <p>Allow this client to work with your ShortForge workspace as you.</p>
+      <p>Allow this client to work with your Videlity workspace as you.</p>
       <span className={styles.account}>{account.user!.email}</span>
       {params.error && (
         <p className={styles.error}>
@@ -242,7 +242,10 @@ export default async function ConsentPage({
       <div className={styles.permissions}>
         <p>This connection can:</p>
         <ul>
-          <li>Read your channel, characters, episode drafts and resources.</li>
+          <li>
+            Read your channel, characters, Short and long-form episode drafts,
+            scene plans and resources.
+          </li>
           <li>Save episode drafts you ask it to edit.</li>
           <li>Read queued production briefs and report progress.</li>
           <li>
@@ -253,7 +256,8 @@ export default async function ConsentPage({
         </ul>
       </div>
       <p>
-        Dreamina runs in your separate ChatGPT session. This permission does not
+        Dreamina runs in your separate ChatGPT session. Long-form scenes may
+        require multiple clips and separate assembly. This permission does not
         sign ChatGPT Plus into the hosted app or authorize YouTube publishing.
       </p>
       <p className={styles.destination}>
@@ -283,7 +287,7 @@ export default async function ConsentPage({
         </div>
       </form>
       <p className={styles.foot}>
-        You can revoke this connection from the ShortForge settings or Supabase
+        You can revoke this connection from the Videlity settings or Supabase
         OAuth grant management.
       </p>
     </Frame>

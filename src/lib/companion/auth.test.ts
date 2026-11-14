@@ -30,7 +30,7 @@ import {
 const env = {
   supabaseUrl: "https://project.supabase.co",
   publishableKey: "public-key",
-  appUrl: "https://shortforge.example.org",
+  appUrl: "https://videlity.example.org",
 };
 const claims = {
   iss: `${env.supabaseUrl}/auth/v1`,
@@ -167,6 +167,7 @@ describe("companion authentication", () => {
       scopes: ["email"],
     });
     expect(mocks.getClaims).toHaveBeenCalledWith(token);
+    expect(mocks.from).toHaveBeenCalledWith("shortforge_auth_config");
     expect(mocks.fetch).toHaveBeenCalledWith(
       `${env.supabaseUrl}/auth/v1/oauth/userinfo`,
       expect.objectContaining({

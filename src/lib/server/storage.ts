@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+// Stable cloud identity from the original release; do not rename existing files.
 export const ASSET_BUCKET = "shortforge-assets";
 export const MAX_ASSET_BYTES = 100 * 1024 * 1024;
 export const allowedAssetMimeTypes = [

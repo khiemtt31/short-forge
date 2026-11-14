@@ -33,7 +33,13 @@ import {
 } from "react";
 import Link from "next/link";
 import { StudioProvider, useStudio } from "@/lib/client/studio-provider";
-import { createEpisode, type Episode } from "@/lib/domain";
+import {
+  createEpisode,
+  videoFormats,
+  videoFormatSettings,
+  type Episode,
+  type VideoFormat,
+} from "@/lib/domain";
 import {
   Button,
   Dialog,
@@ -45,6 +51,7 @@ import {
   SelectField,
   Status,
   errorText,
+  formatDuration,
   type Notify,
 } from "./ui";
 import { EpisodeEditor, Ideas } from "./episodes";
@@ -104,7 +111,7 @@ const navigation: {
   },
 ];
 
-export function ShortForge({ demo = false }: { demo?: boolean }) {
+export function Videlity({ demo = false }: { demo?: boolean }) {
   return (
     <StudioProvider mode={demo ? "demo" : undefined}>
       <StudioApp />
@@ -117,6 +124,11 @@ function StudioApp() {
   const [view, setView] = useState<View>("overview");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const dirtyRef = useRef(false);
+  const changeDirty = (value: boolean) => {
+    dirtyRef.current = value;
+    setDirty(value);
+  };
   const [mobileMenu, setMobileMenu] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -171,19 +183,33 @@ function StudioApp() {
     setToast({ message, kind });
   };
   const navigate = (next: View) => {
+    if (studio.isSaving) {
+      notify(
+        "Wait for the current save to finish before leaving this view.",
+        "error",
+      );
+      return;
+    }
     if (
-      dirty &&
+      dirtyRef.current &&
       !window.confirm("You have unsaved changes. Leave without saving?")
     )
       return;
-    setDirty(false);
+    changeDirty(false);
     setSelectedId(null);
     setView(next);
     setMobileMenu(false);
   };
   const openEpisode = (episode: Episode) => {
-    if (dirty && !window.confirm("Leave your unsaved changes?")) return;
-    setDirty(false);
+    if (studio.isSaving) {
+      notify(
+        "Wait for the current save to finish before opening another video.",
+        "error",
+      );
+      return;
+    }
+    if (dirtyRef.current && !window.confirm("Leave your unsaved changes?")) return;
+    changeDirty(false);
     setSelectedId(episode.id);
     setView("ideas");
   };
@@ -282,7 +308,7 @@ function StudioApp() {
               <Sparkles size={18} />
               <strong>
                 A little chaos.
-                <br />A great Short.
+                <br />A great story.
               </strong>
               <p>Your next good idea belongs here.</p>
             </div>
@@ -307,6 +333,7 @@ function StudioApp() {
                   isIconOnly
                   variant="ghost"
                   aria-label="Sign out"
+                  isDisabled={busy}
                   onPress={() => {
                     if (
                       dirty &&
@@ -361,6 +388,7 @@ function StudioApp() {
                 variant="ghost"
                 isIconOnly
                 aria-label="Refresh workspace"
+                isDisabled={busy}
                 onPress={() => {
                   if (dirty) {
                     notify(
@@ -436,10 +464,10 @@ function StudioApp() {
               >
                 {selected ? (
                   <EpisodeEditor
-                    key={`${selected.id}:${selected.updatedAt}`}
+                    key={selected.id}
                     episode={selected}
                     onClose={() => navigate("ideas")}
-                    onDirtyChange={setDirty}
+                    onDirtyChange={changeDirty}
                     notify={notify}
                     onProduction={() => navigate("production")}
                   />
@@ -469,9 +497,8 @@ function StudioApp() {
                     )}
                     {view === "settings" && (
                       <Settings
-                        key={studio.revision}
                         notify={notify}
-                        onDirtyChange={setDirty}
+                        onDirtyChange={changeDirty}
                       />
                     )}
                   </>
@@ -480,7 +507,7 @@ function StudioApp() {
             </AnimatePresence>
             <footer className="studio-footer">
               <span>
-                ShortForge <i /> Built for the spark, and everything after.
+                Videlity <i /> Built for the spark, and everything after.
               </span>
               <span>Oops Protocol studio · English only</span>
             </footer>
@@ -602,15 +629,24 @@ function Brand({
     <Link
       className="sf-brand"
       href="/"
-      aria-label="ShortForge home"
+      aria-label="Videlity home"
       onClick={onNavigate}
     >
-      <span className="forge-mark">
-        <FlaskConical size={21} strokeWidth={2} />
+      <span className="videlity-mark" aria-hidden="true">
+        <svg width="23" height="23" viewBox="0 0 24 24" fill="none">
+          <path
+            d="m3 5 7 15L21 5"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path d="m11 5 5 3-5 3V5Z" fill="currentColor" />
+        </svg>
         <i />
       </span>
       <span>
-        short<span className="brand-light">forge</span>
+        vid<span className="brand-light">elity</span>
         <sup>✳</sup>
       </span>
     </Link>
@@ -652,7 +688,7 @@ function Welcome({
           <h1>
             Big ideas.
             <br />
-            Short format.
+            Every format.
             <br />
             <em>Endless possibility.</em>
           </h1>
@@ -726,7 +762,7 @@ function Welcome({
             </div>
             <div className="art-card-foot">
               <span>OOPS PROTOCOL</span>
-              <span>9:16 ↗</span>
+              <span>SHORTS + VIDEOS ↗</span>
             </div>
           </div>
           <div className="floating-label label-one">
@@ -763,6 +799,9 @@ function Overview({
   const published = workspace.episodes.filter(
     (episode) => episode.status === "published",
   ).length;
+  const publishedShorts = workspace.episodes.filter(
+    (episode) => episode.status === "published" && episode.format === "short",
+  ).length;
   return (
     <>
       <div className="page-heading">
@@ -791,7 +830,7 @@ function Overview({
           <p>
             From a spark of curiosity to a story worth sharing.
             <br />
-            Your characters, resources, and next great Short. All here.
+            Your characters, resources, and next great video. All here.
           </p>
           <button className="hero-link" onClick={() => onView("ideas")}>
             Find your next story{" "}
@@ -813,7 +852,7 @@ function Overview({
             <i>Let’s find out.</i>
           </div>
           <span className="hero-star">✳</span>
-          <span className="hero-coordinate">CREATIVITY IN PROGRESS / 9:16</span>
+          <span className="hero-coordinate">SHORT STORIES. BIGGER WORLDS.</span>
         </div>
       </section>
       <div className="stats-grid">
@@ -843,10 +882,10 @@ function Overview({
           color="purple"
         />
         <Stat
-          label="Shorts published"
+          label="Videos published"
           value={published}
           icon={<ArrowDownToLine size={18} />}
-          hint="Out there making people curious"
+          hint={`${publishedShorts} Shorts · ${published - publishedShorts} long-form`}
           color="pink"
         />
       </div>
@@ -877,7 +916,8 @@ function Overview({
                     <strong>{episode.title}</strong>
                     <span>
                       {episode.topic || "Untitled topic"} <i />{" "}
-                      {episode.durationSeconds}s · 9:16
+                      {videoFormatSettings[episode.format].label} ·{" "}
+                      {formatDuration(episode.durationSeconds)} · {episode.aspectRatio}
                     </span>
                   </div>
                   <Status value={episode.status} />
@@ -1005,6 +1045,7 @@ function NewEpisodeDialog({
   const { workspace, updateWorkspace, isSaving } = useStudio();
   const [title, setTitle] = useState("");
   const [templateId, setTemplateId] = useState("");
+  const [format, setFormat] = useState<VideoFormat>("short");
   const [error, setError] = useState("");
   const create = async () => {
     if (!title.trim()) {
@@ -1012,7 +1053,7 @@ function NewEpisodeDialog({
       return;
     }
     const template = workspace.templates.find((item) => item.id === templateId);
-    const episode = createEpisode(title.trim(), template?.episode);
+    const episode = createEpisode(title.trim(), template?.episode, format);
     try {
       await updateWorkspace({
         ...workspace,
@@ -1029,9 +1070,14 @@ function NewEpisodeDialog({
   };
   return (
     <Dialog
-      title="Every Short starts somewhere."
+      title="Every video starts somewhere."
       description="A working title is all you need. The details can follow."
-      onClose={onClose}
+      onClose={() => {
+        if (isSaving) return;
+        if (title.trim() && !window.confirm("Discard this unsaved idea?")) return;
+        onClose();
+      }}
+      busy={isSaving}
     >
       <form
         onSubmit={(event) => {
@@ -1048,22 +1094,50 @@ function NewEpisodeDialog({
           autoFocus
           required
           maxLength={200}
+          disabled={isSaving}
         />
         <SelectField
+          label="Video format"
+          disabled={isSaving}
+          value={format}
+          onChange={(value) => {
+            setFormat(value as VideoFormat);
+            setTemplateId("");
+          }}
+        >
+          {videoFormats.map((value) => (
+            <option key={value} value={value}>
+              {videoFormatSettings[value].label} · {videoFormatSettings[value].aspectRatio}
+            </option>
+          ))}
+        </SelectField>
+        <p className="field-hint creation-format-hint">
+          {templateId
+            ? "The selected template supplies the runtime and creative structure."
+            : `${videoFormatSettings[format].label} · ${videoFormatSettings[format].aspectRatio}, starting at ${formatDuration(videoFormatSettings[format].defaultDuration)}.`}{" "}
+          You can edit the runtime and structure in the studio.
+        </p>
+        <SelectField
           label="Start from a template"
+          disabled={isSaving}
           value={templateId}
           onChange={setTemplateId}
         >
           <option value="">Blank episode</option>
-          {workspace.templates.map((template) => (
-            <option key={template.id} value={template.id}>
-              {template.name}
-            </option>
-          ))}
+          {workspace.templates
+            .filter((template) => template.episode.format === format)
+            .map((template) => (
+              <option key={template.id} value={template.id}>
+                {template.name}
+              </option>
+            ))}
         </SelectField>
         {error && <ErrorMessage error={error} />}
         <div className="dialog-actions">
-          <Button variant="secondary" onPress={onClose}>
+          <Button variant="secondary" isDisabled={isSaving} onPress={() => {
+            if (title.trim() && !window.confirm("Discard this unsaved idea?")) return;
+            onClose();
+          }}>
             Cancel
           </Button>
           <Button type="submit" className="accent-button" isDisabled={isSaving}>

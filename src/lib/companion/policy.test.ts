@@ -10,14 +10,14 @@ import {
 
 const claims = {
   iss: "https://project.supabase.co/auth/v1",
-  aud: ["authenticated", "https://shortforge.example.org/api/mcp"],
+  aud: ["authenticated", "https://videlity.example.org/api/mcp"],
   exp: 2000,
   sub: "owner-id",
   client_id: "registered-client",
 };
 const options = {
   issuer: claims.iss,
-  resource: "https://shortforge.example.org/api/mcp",
+  resource: "https://videlity.example.org/api/mcp",
   nowSeconds: 1000,
 };
 
@@ -47,15 +47,20 @@ describe("companion token boundaries", () => {
   });
 
   it("advertises a resource-specific OAuth challenge without bearer tokens", () => {
-    expect(oauthChallenge("https://shortforge.example.org")).toBe(
-      'Bearer resource_metadata="https://shortforge.example.org/.well-known/oauth-protected-resource/api/mcp"',
+    expect(oauthChallenge("https://videlity.example.org")).toBe(
+      'Bearer resource_metadata="https://videlity.example.org/.well-known/oauth-protected-resource/api/mcp"',
     );
     expect(
       protectedResourceMetadata(
-        "https://shortforge.example.org",
+        "https://videlity.example.org",
         "https://project.supabase.co/",
-      ).authorization_servers,
-    ).toEqual([claims.iss]);
+      ),
+    ).toMatchObject({
+      resource_name: "Videlity Companion",
+      resource: options.resource,
+      authorization_servers: [claims.iss],
+      scopes_supported: ["email"],
+    });
   });
 });
 
@@ -73,22 +78,22 @@ describe("MCP request boundaries", () => {
   });
 
   it("rejects unknown browser origins while allowing a server client", () => {
-    expect(isAllowedMcpOrigin(null, "https://shortforge.example.org")).toBe(
+    expect(isAllowedMcpOrigin(null, "https://videlity.example.org")).toBe(
       true,
     );
     expect(
       isAllowedMcpOrigin(
         "https://chatgpt.com",
-        "https://shortforge.example.org",
+        "https://videlity.example.org",
       ),
     ).toBe(true);
     expect(
       isAllowedMcpOrigin(
         "https://chatgpt.com.evil.example",
-        "https://shortforge.example.org",
+        "https://videlity.example.org",
       ),
     ).toBe(false);
-    expect(isAllowedMcpOrigin("null", "https://shortforge.example.org")).toBe(
+    expect(isAllowedMcpOrigin("null", "https://videlity.example.org")).toBe(
       false,
     );
   });

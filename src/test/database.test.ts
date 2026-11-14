@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { readFile } from "node:fs/promises";
-import { createEpisode } from "@/lib/domain";
+import {
+  createEpisode,
+  MAX_PRODUCTION_BRIEF_LENGTH,
+  workspaceSchema,
+} from "@/lib/domain";
 import { createWorkspace } from "@/lib/seed";
 
 // Executes the actual migration and PL/pgSQL in PostgreSQL WASM. Auth/Storage
@@ -65,6 +69,15 @@ beforeAll(async () => {
     await readFile(
       new URL(
         "../../supabase/migrations/202611070002_companion_uploads.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  await db.exec(
+    await readFile(
+      new URL(
+        "../../supabase/migrations/202611140001_videlity_video_formats.sql",
         import.meta.url,
       ),
       "utf8",
@@ -319,6 +332,11 @@ describe("actual PostgreSQL migration, owner isolation and production atomicity"
         ])
       ).rows,
     ).toHaveLength(1);
+    const notification = await db.query<{ title: string }>(
+      "select title from public.notifications where run_id=$1",
+      [runId],
+    );
+    expect(notification.rows[0].title).toBe("Your video is ready for review");
   });
   it("restricts storage writes to the verified owner and excludes delegated OAuth", async () => {
     const path = `${ownerId}/${crypto.randomUUID()}/reference.png`;
@@ -555,5 +573,95 @@ describe("actual PostgreSQL migration, owner isolation and production atomicity"
         ]),
       ),
     ).rejects.toThrow("ARCHIVED_RESOURCE_REMOVED");
+  });
+
+  it("stores mixed-format v1 documents and preserves legacy Shorts without rewriting creator data", async () => {
+    const current = (
+      await db.query<{ data: typeof state; revision: number }>(
+        "select data,revision from workspaces where user_id=$1",
+        [ownerId],
+      )
+    ).rows[0];
+    const legacy = JSON.parse(JSON.stringify(episode)) as Record<string, unknown>;
+    delete legacy.format;
+    delete (legacy.dreamina as Record<string, unknown>).segments;
+    legacy.notes = "Creator's original ShortForge notes stay unchanged.";
+    const longForm = createEpisode(
+      "A landscape investigation",
+      undefined,
+      "long_form",
+    );
+    longForm.dreamina.segments[0].prompt = "The creator's first scene.";
+    const next = {
+      ...current.data,
+      episodes: [legacy, longForm],
+    };
+    await asOwner(() =>
+      db.query("select save_workspace($1,$2,$3)", [
+        ownerId,
+        next,
+        current.revision,
+      ]),
+    );
+    const saved = (
+      await asOwner(() =>
+        db.query<{ data: unknown; revision: number }>(
+          "select data,revision from workspaces where user_id=$1",
+          [ownerId],
+        ),
+      )
+    ).rows[0];
+    expect(saved.data).toEqual(next);
+    expect(saved.revision).toBe(current.revision + 1);
+    const normalized = workspaceSchema.parse(saved.data);
+    expect(normalized.schemaVersion).toBe(1);
+    expect(normalized.episodes[0].format).toBe("short");
+    expect(normalized.episodes[0].dreamina.segments).toEqual([]);
+    expect(normalized.episodes[0].notes).toBe(legacy.notes);
+    expect(normalized.episodes[1]).toEqual(longForm);
+  });
+
+  it("keeps the replaced internal transition primitive inaccessible even to service-role callers", async () => {
+    await expect(
+      asAdmin(() =>
+        db.query(
+          "select * from apply_run_transition($1,$2,'in_progress',10,'Direct call',null)",
+          [ownerId, crypto.randomUUID()],
+        ),
+      ),
+    ).rejects.toThrow(/permission denied/i);
+  });
+
+  it("bounds extended immutable production snapshots at 120000 characters", async () => {
+    const current = (
+      await db.query<{ revision: number }>(
+        "select revision from workspaces where user_id=$1",
+        [ownerId],
+      )
+    ).rows[0];
+    const sql = "select * from create_production_run($1,$2,$3,$4)";
+    for (const brief of ["", "B".repeat(MAX_PRODUCTION_BRIEF_LENGTH + 1)]) {
+      await expect(
+        asOwner(() =>
+          db.query(sql, [ownerId, episode.id, brief, current.revision]),
+        ),
+      ).rejects.toThrow(/production_runs_brief_check/);
+    }
+    const brief = "B".repeat(MAX_PRODUCTION_BRIEF_LENGTH);
+    const created = await asOwner(() =>
+      db.query<{ id: string; brief: string }>(sql, [
+        ownerId,
+        episode.id,
+        brief,
+        current.revision,
+      ]),
+    );
+    expect(created.rows[0].brief).toBe(brief);
+    await asOwner(() =>
+      db.query("select * from cancel_production_run($1,$2)", [
+        ownerId,
+        created.rows[0].id,
+      ]),
+    );
   });
 });

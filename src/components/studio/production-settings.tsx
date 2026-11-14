@@ -26,6 +26,7 @@ import {
   runResultSchema,
   workspaceSchema,
   resourceKinds,
+  videoFormatSettings,
   type Episode,
   type ProductionRun,
   type RunResult,
@@ -42,6 +43,7 @@ import {
   copyText,
   downloadJson,
   errorText,
+  formatDuration,
   humanize,
   type Notify,
 } from "./ui";
@@ -177,6 +179,13 @@ export function Production({
                   </div>
                   <Status value={run.status} />
                 </div>
+                {episode && (
+                  <p className="run-format">
+                    Current draft: {videoFormatSettings[episode.format].label} ·{" "}
+                    {episode.aspectRatio} · {formatDuration(episode.durationSeconds)}.
+                    {" "}This run uses its queued brief snapshot.
+                  </p>
+                )}
                 <div className="run-progress">
                   <div>
                     <span>
@@ -261,7 +270,7 @@ export function Production({
                           size="sm"
                           onPress={() => {
                             void copyText(
-                              `Use my ShortForge companion to get_production_brief for run ${run.id}. Read the snapshot, resolve referenced resources, and execute only through my authorized Dreamina session. Ask before spending credits. Report progress with report_production_progress and finish with real accessible output URLs using complete_production. If blocked, report failure honestly.\n\n${run.brief}`,
+                               `Use my Videlity companion to get_production_brief for run ${run.id}. Read the snapshot, resolve referenced resources, and execute only through my authorized Dreamina session. Ask before spending credits. Report progress with report_production_progress and finish with real accessible output URLs using complete_production. If blocked, report failure honestly.\n\n${run.brief}`,
                               notify,
                             );
                           }}
@@ -298,7 +307,7 @@ export function Production({
         <EmptyState
           title={
             filter === "all"
-              ? "The next great Short is waiting."
+              ? "The next great video is waiting."
               : "Nothing in this lane yet."
           }
           description={
@@ -331,7 +340,7 @@ function AttachResultDialog({
   const { completeRun, isSaving } = useStudio();
   const [result, setResult] = useState<RunResult>({
     summary: "",
-    outputs: [{ label: "Final Short", url: "", kind: "video" }],
+    outputs: [{ label: "Final video", url: "", kind: "video" }],
     notes: "Creator-attached result from a separate production session.",
   });
   const [error, setError] = useState("");
@@ -513,14 +522,21 @@ export function Settings({
   const [channel, setChannel] = useState(() =>
     structuredClone(workspace.channel),
   );
+  const [source, setSource] = useState(workspace.channel);
   const [dirty, setDirty] = useState(false);
+  const editVersion = useRef(0);
   const [error, setError] = useState("");
   const [importing, setImporting] = useState(false);
   const [origin] = useState(() =>
     typeof window === "undefined" ? "" : window.location.origin,
   );
   const importInput = useRef<HTMLInputElement>(null);
+  if (workspace.channel !== source) {
+    setSource(workspace.channel);
+    if (!dirty) setChannel(structuredClone(workspace.channel));
+  }
   const update = (patch: Partial<typeof channel>) => {
+    editVersion.current += 1;
     setChannel((value) => ({ ...value, ...patch }));
     setDirty(true);
     onDirtyChange?.(true);
@@ -532,6 +548,7 @@ export function Settings({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   const save = async () => {
+    const submittedVersion = editVersion.current;
     const parsed = channelSchema.safeParse(channel);
     if (!parsed.success) {
       setError(parsed.error.issues.map((issue) => issue.message).join(" "));
@@ -539,10 +556,16 @@ export function Settings({
     }
     try {
       await updateWorkspace({ ...workspace, channel: parsed.data });
-      setDirty(false);
-      onDirtyChange?.(false);
+      const hasNewerEdits = editVersion.current !== submittedVersion;
+      if (!hasNewerEdits) {
+        setChannel(parsed.data);
+        setDirty(false);
+        onDirtyChange?.(false);
+      }
       setError("");
-      notify("Your channel profile is saved.");
+      notify(hasNewerEdits
+        ? "Earlier profile changes saved. Your newer edits are still unsaved."
+        : "Your channel profile is saved.");
     } catch (error) {
       setError(errorText(error));
     }
@@ -682,15 +705,15 @@ export function Settings({
             <SectionHeading
               eyebrow="CHATGPT PLUS COMPANION"
               title="Your session. A shared creative context."
-              description="Connect ShortForge as a tool in your own ChatGPT session. Your existing Plus account stays with ChatGPT."
+              description="Connect Videlity as a tool in your own ChatGPT session. Your existing Plus account stays with ChatGPT."
             />
             <div className="companion-boundary">
               <Sparkles size={23} />
               <div>
                 <strong>ChatGPT works alongside this studio.</strong>
                 <p>
-                  You sign in on ChatGPT, select ShortForge, and use Dreamina
-                  through your existing authorized session. ShortForge receives
+                  You sign in on ChatGPT, select Videlity, and use Dreamina
+                  through your existing authorized session. Videlity receives
                   the progress and outputs your companion reports. It does not
                   embed ChatGPT or inherit its other tools and memories.
                 </p>
@@ -728,7 +751,7 @@ export function Settings({
                   <p>
                     Open ChatGPT → Plugins → Add custom MCP server. Use the
                     server URL below and OAuth authentication. Sign in to
-                    ShortForge and approve access to your workspace.
+                    Videlity and approve access to your workspace.
                   </p>
                   <div className="copy-code">
                     <code>{origin}/api/mcp</code>
@@ -751,7 +774,7 @@ export function Settings({
                   <strong>Bring an idea into the conversation</strong>
                   <p>
                     Open an episode, copy its ChatGPT handoff, and use the
-                    ShortForge companion. The companion can read your brief and
+                    Videlity companion. The companion can read your brief and
                     report real production results back here.
                   </p>
                 </div>
@@ -801,7 +824,7 @@ export function Settings({
                   onPress={() =>
                     downloadJson(
                       workspace,
-                      `shortforge-backup-${new Date().toISOString().slice(0, 10)}.json`,
+                      `videlity-backup-${new Date().toISOString().slice(0, 10)}.json`,
                     )
                   }
                 >
@@ -838,8 +861,17 @@ export function Settings({
             <p className="field-hint">
               Backups contain private creative notes. Keep them somewhere you
               trust. Resource references do not include file bytes, so back up
-              Supabase Storage separately.
+              Supabase Storage separately. Workspace backups include saved records,
+              not unsaved profile edits.
             </p>
+            {dirty && (
+              <Button
+                variant="ghost"
+                onPress={() => downloadJson(channel, "videlity-channel-draft.json")}
+              >
+                <Download size={15} /> Export unsaved profile draft
+              </Button>
+            )}
           </section>
         </div>
         <aside className="settings-aside">
@@ -882,6 +914,7 @@ export function Settings({
               <Button
                 variant="secondary"
                 fullWidth
+                isDisabled={isSaving}
                 onPress={() => {
                   if (
                     dirty &&
@@ -1055,7 +1088,7 @@ function CompanionConnections({
           {!loading && !error && !grants.length && (
             <p className="inline-empty">
               {available
-                ? "No companion authorizations yet. Connect ShortForge from ChatGPT to get started."
+                ? "No companion authorizations yet. Connect Videlity from ChatGPT to get started."
                 : message ||
                   "Enable the Supabase OAuth server before connecting a companion."}
             </p>

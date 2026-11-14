@@ -40,7 +40,7 @@ export async function authenticateCompanion(
   if (!token || token.length > 16384)
     throw new CompanionAuthError(
       401,
-      "Connect your ShortForge account through OAuth to use these tools.",
+      "Connect your Videlity account through OAuth to use these tools.",
     );
   // Supabase's legacy HS256 verification falls back to GET /user, which rejects
   // OAuth-client tokens. Require asymmetric signing and local JWKS verification.
@@ -83,7 +83,7 @@ export async function authenticateCompanion(
   } catch {
     throw new CompanionAuthError(
       401,
-      "The token is not an active ShortForge Companion grant. Check the OAuth audience hook and reconnect.",
+      "The token is not an active Videlity Companion grant. Check the OAuth audience hook and reconnect.",
     );
   }
   // OAuth clients use UserInfo. Supabase deliberately rejects these tokens on
@@ -113,7 +113,7 @@ export async function authenticateCompanion(
   if (!account.success || account.data.sub !== validated.userId)
     throw new CompanionAuthError(
       401,
-      "Authorize the email scope with your verified ShortForge owner account.",
+      "Authorize the email scope with your verified Videlity owner account.",
     );
   let ownerEmail: string;
   try {
@@ -134,6 +134,7 @@ export async function authenticateCompanion(
   // Configuration removal or reassignment must stop already-issued JWTs too.
   let configuration;
   try {
+    // Keep the existing SQL identity so the rebrand preserves owner/audience configuration.
     configuration = await getAdminSupabase()
       .from("shortforge_auth_config")
       .select("owner_email,companion_resource")
@@ -168,7 +169,7 @@ export async function authenticateCompanion(
     user: {
       id: account.data.sub,
       email: account.data.email,
-      name: account.data.name || "ShortForge owner",
+      name: account.data.name || "Videlity owner",
     },
     clientId: validated.clientId,
     token,

@@ -2,11 +2,11 @@
 
 ## Identity boundaries
 
-The public app shell is not an authorization boundary. Every private route verifies a Supabase user, verified email, and exact configured owner identity. Database policies independently check the verified account against `shortforge_auth_config.owner_email`, which must match `OWNER_EMAIL`. Google login by another account must fail safely. Do not rely on hiding navigation or on a browser-supplied owner ID.
+The public app shell is not an authorization boundary. Every private route verifies a Supabase user, verified email, and membership in the configured approved-account list. Database policies independently check the verified account against `shortforge_auth_config.owner_email`, which must match `OWNER_EMAIL`. Google login by another account must fail safely. Do not rely on hiding navigation or on a browser-supplied owner ID.
 
-App writes require same-origin requests and authenticated owner state. Cloud errors cannot silently write to demo storage. Private responses are not publicly cached. OAuth consent is explicit and separate from Google login.
+App writes require same-origin requests and an authenticated approved-account state. Cloud errors cannot silently write to browser or sample storage. Private responses are not publicly cached. OAuth consent is explicit and separate from Google login.
 
-Companion requests require ES256 or RS256 signing and must pass cryptographic token verification, exact issuer and MCP audience, expiry, OAuth client identity, and verified owner checks through the standard `email` scope and OAuth UserInfo. Raw database/storage RLS rejects companion OAuth client tokens. Only authorized server helpers may use the privileged Supabase secret and always scope records to that verified owner.
+Companion requests require ES256 or RS256 signing and must pass cryptographic token verification, exact issuer and MCP audience, expiry, OAuth client identity, and approved-account checks through the standard `email` scope and OAuth UserInfo. Raw database/storage RLS rejects companion OAuth client tokens. Only authorized server helpers may use the privileged Supabase secret and always scope records to that verified account.
 
 ## Data and inputs
 

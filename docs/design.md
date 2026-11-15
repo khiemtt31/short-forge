@@ -16,7 +16,7 @@ HeroUI supplies semantic interaction patterns. Motion enhances entry, feedback, 
 - Production progress reflects reported state. Never animate a fake generation percentage.
 - Validation tells the owner which input needs attention and keeps the entered content.
 - Confirm removal when it destroys useful data; handle resource references without leaving broken selections.
-- Mark sample data and local-only persistence clearly.
+- Do not present sample data or browser-local workspace persistence; direct the creator to the authenticated Supabase workspace.
 - External links use safe HTTPS URLs and open with appropriate opener isolation.
 - Format, aspect ratio, and runtime remain visible; do not label all episodes as Shorts or display a fixed 9:16 badge for landscape videos.
 - Switching format keeps entered storyboards and prompts. Invalid shorter runtimes require an explicit creator edit, not silent truncation.

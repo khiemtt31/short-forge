@@ -5,6 +5,7 @@ type PublicEnv = {
 };
 type ServerEnv = PublicEnv & {
   ownerEmail: string;
+  ownerEmails: string[];
   secretKey: string | undefined;
 };
 
@@ -15,6 +16,19 @@ function isPlaceholder(value: string | undefined): boolean {
       value,
     )
   );
+}
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function parseApprovedEmails(value: string | undefined): string[] {
+  return [
+    ...new Set(
+      (value || "")
+        .split(/[,\n;\s]+/)
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 export function isPrivilegedPublicKey(value: string): boolean {
@@ -74,13 +88,18 @@ export function isCloudConfigured(): boolean {
 
 export function requireServerEnv(): ServerEnv {
   const publicEnv = getPublicEnv();
-  const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
-  if (!publicEnv || isPlaceholder(ownerEmail) || !ownerEmail?.includes("@"))
+  const ownerEmails = parseApprovedEmails(process.env.OWNER_EMAIL);
+  if (
+    !publicEnv ||
+    !ownerEmails.length ||
+    ownerEmails.some((email) => isPlaceholder(email) || !emailPattern.test(email))
+  )
     throw new Error("Videlity cloud configuration is incomplete.");
   const candidate = process.env.SUPABASE_SECRET_KEY;
   return {
     ...publicEnv,
-    ownerEmail,
+    ownerEmail: ownerEmails[0],
+    ownerEmails,
     secretKey: isPlaceholder(candidate) ? undefined : candidate,
   };
 }

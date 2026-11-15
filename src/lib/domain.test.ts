@@ -22,7 +22,19 @@ function productionReady(): {
   episode: Episode;
   workspace: ReturnType<typeof createWorkspace>;
 } {
-  const workspace = createWorkspace(false);
+  const workspace = createWorkspace();
+  workspace.characters = [
+    {
+      id: crypto.randomUUID(),
+      name: "Test character",
+      role: "Lead",
+      personality: "Creator-approved test characterization.",
+      visualNotes: "Creator-approved test visual notes.",
+      voiceNotes: "Creator-approved test voice notes.",
+      color: "#a78bfa",
+      resourceIds: [],
+    },
+  ];
   const episode = createEpisode("A researched short");
   episode.concept = "One fact and one twist";
   episode.hook = "An immediate visual question";
@@ -49,26 +61,26 @@ function productionReady(): {
     segments: [],
   };
   workspace.episodes = [episode];
+  workspace.templates = [
+    {
+      id: crypto.randomUUID(),
+      name: "Test formula",
+      description: "",
+      episode: structuredClone(episode),
+    },
+  ];
   return { episode, workspace };
 }
 
 describe("workspace and production safety", () => {
-  it("creates valid empty cloud and clearly identified sample workspaces", () => {
-    const empty = createWorkspace(false);
-    expect(workspaceSchema.safeParse(empty).success).toBe(true);
-    expect(empty.episodes).toHaveLength(0);
-    const demo = createWorkspace(true);
-    expect(workspaceSchema.safeParse(demo).success).toBe(true);
-    expect(demo.episodes[0].notes).toContain("SAMPLE EPISODE");
-    expect(productionReadiness(demo.episodes[0], demo).length).toBeGreaterThan(
-      0,
-    );
-    expect(empty.templates.map((template) => template.episode.format)).toEqual(
-      videoFormats,
-    );
-    expect(empty.channel.guidelines).toContain("9:16");
-    expect(empty.channel.guidelines).toContain("16:9");
-    expect(demo.episodes).toHaveLength(1);
+  it("creates a valid empty cloud workspace without sample content", () => {
+    const workspace = createWorkspace();
+    expect(workspaceSchema.safeParse(workspace).success).toBe(true);
+    expect(workspace.episodes).toHaveLength(0);
+    expect(workspace.characters).toHaveLength(0);
+    expect(workspace.templates).toHaveLength(0);
+    expect(workspace.channel.tagline).toBe("");
+    expect(workspace.channel.guidelines).toBe("");
   });
   it("blocks incomplete briefs and unverified claims", () => {
     const { episode, workspace } = productionReady();
@@ -246,11 +258,14 @@ describe("backward-compatible Shorts and long-form contracts", () => {
   );
 
   it("normalizes old v1 episodes and templates without replacing creator content", () => {
-    const legacy = JSON.parse(JSON.stringify(createWorkspace(true))) as {
+    const legacy = JSON.parse(JSON.stringify(createWorkspace())) as {
       episodes: Record<string, unknown>[];
       templates: { episode: Record<string, unknown> }[];
       channel: Record<string, unknown>;
     };
+    legacy.episodes = [
+      JSON.parse(JSON.stringify(createEpisode("Legacy Short"))),
+    ];
     legacy.templates = legacy.templates.slice(0, 1);
     const drafts = [
       ...legacy.episodes,
@@ -331,11 +346,25 @@ describe("backward-compatible Shorts and long-form contracts", () => {
   });
 
   it("round-trips mixed-format episodes and templates with all scene prompts intact", () => {
-    const workspace = createWorkspace(true);
+    const workspace = createWorkspace();
     const longForm = createEpisode("A long-form import", undefined, "long_form");
     longForm.dreamina.segments[0].prompt = "The creator's preserved scene.";
-    workspace.episodes.push(longForm);
-    workspace.templates[1].episode = structuredClone(longForm);
+    const short = createEpisode("A Short");
+    workspace.episodes = [short, longForm];
+    workspace.templates = [
+      {
+        id: crypto.randomUUID(),
+        name: "Short formula",
+        description: "",
+        episode: structuredClone(short),
+      },
+      {
+        id: crypto.randomUUID(),
+        name: "Long-form formula",
+        description: "",
+        episode: structuredClone(longForm),
+      },
+    ];
     const restored = workspaceSchema.parse(
       JSON.parse(JSON.stringify(workspace)),
     );
@@ -450,7 +479,7 @@ describe("backward-compatible Shorts and long-form contracts", () => {
   });
 
   it("exports format-specific prompts and never describes scene clips as a full-length render", () => {
-    const workspace = createWorkspace(false);
+    const workspace = createWorkspace();
     const episode = createEpisode("An extended brief", undefined, "long_form");
     episode.dreamina.segments[0].prompt =
       "The creator's first landscape scene prompt.";

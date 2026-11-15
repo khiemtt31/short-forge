@@ -1,7 +1,11 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { getPublicEnv, requireServerEnv } from "@/lib/env";
+import {
+  getPublicEnv,
+  parseApprovedEmails,
+  requireServerEnv,
+} from "@/lib/env";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import {
   bearerToken,
@@ -113,21 +117,24 @@ export async function authenticateCompanion(
   if (!account.success || account.data.sub !== validated.userId)
     throw new CompanionAuthError(
       401,
-      "Authorize the email scope with your verified Videlity owner account.",
+      "Authorize the email scope with a verified approved Videlity account.",
     );
   let ownerEmail: string;
+  let ownerEmails: string[];
   try {
-    ownerEmail = requireServerEnv().ownerEmail;
+    const serverEnv = requireServerEnv();
+    ownerEmail = serverEnv.ownerEmail;
+    ownerEmails = serverEnv.ownerEmails ?? [ownerEmail];
   } catch {
     throw new CompanionAuthError(
       503,
-      "Configure the owner account before connecting the companion.",
+      "Configure an approved account before connecting the companion.",
     );
   }
-  if (account.data.email.trim().toLowerCase() !== ownerEmail)
+  if (!ownerEmails.includes(account.data.email.trim().toLowerCase()))
     throw new CompanionAuthError(
       403,
-      "This workspace is restricted to its verified owner.",
+      "This workspace is restricted to approved verified accounts.",
     );
   // Check the live DB allowlist after signature, identity, scope and ENV-owner
   // verification, before constructing privileged user-scoped service closures.
@@ -151,10 +158,13 @@ export async function authenticateCompanion(
       503,
       "The companion could not verify workspace authorization. Check the database configuration.",
     );
+  const configuredEmails = parseApprovedEmails(
+    configuration.data?.owner_email,
+  );
   if (
     !configuration.data ||
-    typeof configuration.data.owner_email !== "string" ||
-    configuration.data.owner_email.trim().toLowerCase() !== ownerEmail ||
+    configuredEmails.length !== ownerEmails.length ||
+    !ownerEmails.every((email) => configuredEmails.includes(email)) ||
     configuration.data.companion_resource !== companionResource(env.appUrl)
   ) {
     throw new CompanionAuthError(

@@ -26,7 +26,7 @@ Browser clients receive `{ error, code? }` on failure. Validation is `400`, unau
 
 ## Companion surface
 
-`POST /api/mcp` uses stateless streamable HTTP with OAuth bearer authorization, independently of browser cookies. Discovery is `/.well-known/oauth-protected-resource/api/mcp`; a root well-known alias is also available. Supabase issues the OAuth tokens and handles registration, PKCE, refresh, and consent. The required identity scope is `email`. The companion requires ES256 or RS256 signing, verifies the JWT signature/issuer/audience/client/expiry, then uses scope-filtered OAuth UserInfo to require the verified owner email. It does not call the account-management `GET /user` endpoint with an OAuth-client token.
+`POST /api/mcp` uses stateless streamable HTTP with OAuth bearer authorization, independently of browser cookies. Discovery is `/.well-known/oauth-protected-resource/api/mcp`; a root well-known alias is also available. Supabase issues the OAuth tokens and handles registration, PKCE, refresh, and consent. The required identity scope is `email`. The companion requires ES256 or RS256 signing, verifies the JWT signature/issuer/audience/client/expiry, then uses scope-filtered OAuth UserInfo to require an approved email. It does not call the account-management `GET /user` endpoint with an OAuth-client token.
 
 | Tool                         | Authorized behavior                                                                                                                       |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |

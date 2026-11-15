@@ -2,7 +2,7 @@
 
 An English-only production hub for **Oops Protocol YouTube Shorts and long-form videos**: ideas, characters, reference assets, sourced facts, storyboards, Dreamina prompts, production handoffs, and returned results in one workspace.
 
-Built with Next.js App Router, TypeScript, HeroUI, Motion, and Supabase. The hosted workspace is private to the configured owner. `/demo` uses isolated sample data in your browser.
+Built with Next.js App Router, TypeScript, HeroUI, Motion, and Supabase. The hosted workspace is private to the explicitly approved Google accounts.
 
 ## Run locally
 
@@ -14,7 +14,9 @@ cp .virtual.env .env.local
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Review [`.virtual.env`](.virtual.env) before adding credentials. Empty Supabase configuration lets you explore the sample workspace; it does not connect to a cloud account. Follow [environment setup](docs/environment.md) and [database setup](docs/database.md) for the real workspace.
+Open [http://localhost:3000](http://localhost:3000). Review [`.virtual.env`](.virtual.env) before adding credentials. The app does not open a sample workspace when cloud configuration is missing; configure Supabase and sign in with an approved Google account. Follow [environment setup](docs/environment.md) and [database setup](docs/database.md) for the private workspace.
+
+Supabase is the canonical store for workspace records, production state, and private assets. The app does not use browser `localStorage` as workspace storage and does not currently request Google Drive access. A future Drive backup can use a dedicated OAuth flow and an app-owned `/videlity` folder without placing Google tokens in browser storage.
 
 ## ChatGPT Plus and Dreamina
 
@@ -27,7 +29,7 @@ ChatGPT itself is not embedded. Hosted use of ChatGPT plan inference requires Op
 - **YouTube Shorts:** vertical 9:16, 5–180 seconds, retaining the existing two-part prompt workflow.
 - **Long-form YouTube:** landscape 16:9, a 10-minute starting template, longer storyboards, and an expandable scene-prompt list. Planning supports up to 12 hours; this is not a renderer or a guarantee of provider/account upload limits.
 - Format is preserved in templates, duplicates, backups, and production snapshots. Changing format never silently truncates a storyboard.
-- Existing version-one Shorts backups remain readable. Demo drafts load from the former `shortforge:demo:v1` key when no Videlity save exists; the next successful save writes `videlity:demo:v1` and retains the former backup.
+- Existing version-one Shorts backups remain readable. Existing authenticated Supabase records are preserved during the Videlity rebrand.
 - Existing Supabase table and bucket names stay unchanged. Apply the new additive migration in [database setup](docs/database.md); do not rename or reset cloud storage.
 
 Long-form production requires provider-supported clips and external editing/assembly. Private uploads remain limited to **100 MiB per file**; larger masters can be retained externally as HTTPS references. Videlity does not automatically render, upload, schedule, or publish videos to YouTube.

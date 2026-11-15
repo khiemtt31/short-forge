@@ -23,6 +23,18 @@ const origin = "https://videlity.example.org";
 const ownerId = "50000000-0000-4000-8000-000000000001";
 function readyLongForm() {
   const state = createWorkspace();
+  state.characters = [
+    {
+      id: crypto.randomUUID(),
+      name: "Test character",
+      role: "Lead",
+      personality: "Creator-approved test characterization.",
+      visualNotes: "Creator-approved test visual notes.",
+      voiceNotes: "Creator-approved test voice notes.",
+      color: "#a78bfa",
+      resourceIds: [],
+    },
+  ];
   const episode = createEpisode("An approved deep dive", undefined, "long_form");
   episode.concept = "A sourced investigation.";
   episode.hook = "An opening question.";

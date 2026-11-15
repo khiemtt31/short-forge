@@ -111,9 +111,9 @@ const navigation: {
   },
 ];
 
-export function Videlity({ demo = false }: { demo?: boolean }) {
+export function Videlity() {
   return (
-    <StudioProvider mode={demo ? "demo" : undefined}>
+    <StudioProvider>
       <StudioApp />
     </StudioProvider>
   );
@@ -317,16 +317,8 @@ function StudioApp() {
                 {studio.user?.email.slice(0, 1).toUpperCase() || "Y"}
               </div>
               <div>
-                <strong>
-                  {studio.mode === "demo"
-                    ? "Explore the studio"
-                    : "Your personal studio"}
-                </strong>
-                <span>
-                  {studio.mode === "demo"
-                    ? "Local demo workspace"
-                    : studio.user?.email}
-                </span>
+                <strong>Your personal studio</strong>
+                <span>{studio.user?.email}</span>
               </div>
               {studio.user && (
                 <Button
@@ -378,11 +370,7 @@ function StudioApp() {
             <div className="topbar-actions">
               <span className={`save-indicator ${busy ? "saving" : ""}`}>
                 <i />
-                {busy
-                  ? "Saving…"
-                  : studio.mode === "demo"
-                    ? "Saved on this device"
-                    : "Cloud workspace"}
+                {busy ? "Saving…" : "Saved to your private workspace"}
               </span>
               <Button
                 variant="ghost"
@@ -415,30 +403,6 @@ function StudioApp() {
               </Button>
             </div>
           </header>
-          {studio.mode === "demo" && (
-            <div className="demo-banner">
-              <FlaskConical size={15} />
-              <span>
-                <strong>Demo studio.</strong> Sample content and your edits stay
-                in this browser. Cloud uploads and companion tools require
-                setup.
-              </span>
-              <Link
-                href="/"
-                onClick={(event) => {
-                  if (
-                    dirty &&
-                    !window.confirm(
-                      "Leave your unsaved changes and open your workspace?",
-                    )
-                  )
-                    event.preventDefault();
-                }}
-              >
-                Go to your workspace <ArrowRight size={13} />
-              </Link>
-            </div>
-          )}
           {studio.error && (
             <div className="global-error" role="alert">
               <span>{studio.error}</span>
@@ -669,7 +633,7 @@ function Welcome({
       "auth_error",
     );
     return reason === "owner_only"
-      ? "This studio is private. Sign in with the Google account configured as its owner."
+      ? "This studio is private. Sign in with one of the approved Google accounts."
       : reason === "sign_in_failed"
         ? "Google sign-in could not be completed. Please try again."
         : "";
@@ -678,23 +642,22 @@ function Welcome({
     <div className="welcome-page">
       <div className="welcome-nav">
         <Brand />
-        <span className="eyebrow">YOUR PERSONAL CREATIVE STUDIO</span>
+        <span className="eyebrow">PRIVATE YOUTUBE WORKSPACE</span>
       </div>
       <main className="welcome-main">
         <div className="welcome-copy">
           <span className="pill">
-            <i /> For the beautifully curious
+            <i /> APPROVED ACCOUNT REQUIRED
           </span>
           <h1>
-            Big ideas.
+            Store the work.
             <br />
-            Every format.
-            <br />
-            <em>Endless possibility.</em>
+            <em>Make the video.</em>
           </h1>
           <p>
-            A home for your ideas, characters, and creative chaos. Bring Oops
-            Protocol from that first “what if” to the final frame.
+            Sign in with an approved Google account. Save your channel rules,
+            characters, references, facts, scripts, storyboards, prompts, and
+            production results in one private Supabase workspace.
           </p>
           <div className="welcome-actions">
             <Button
@@ -711,15 +674,12 @@ function Welcome({
               {busy ? "Opening sign-in…" : "Sign in with Google"}
               <ArrowRight size={17} />
             </Button>
-            <Link className="text-link" href="/demo">
-              Explore the demo <ArrowRight size={15} />
-            </Link>
           </div>
           {!configured && (
             <div className="setup-callout">
               <Settings2 size={18} />
               <div>
-                <strong>Your studio is ready for configuration.</strong>
+                <strong>Supabase setup is required.</strong>
                 <p>
                   Add the Supabase placeholders from <code>.virtual.env</code>{" "}
                   to your environment to enable your private workspace.
@@ -731,8 +691,8 @@ function Welcome({
             <ErrorMessage error={localError || error || ""} />
           )}
           <div className="welcome-footnote">
-            <Check size={14} /> Owner-only access · Your resources in Supabase ·
-            Your ChatGPT Plus session
+            <Check size={14} /> Approved Google account · Private Supabase
+            workspace · Your ChatGPT Plus session
           </div>
         </div>
         <div className="welcome-art" aria-hidden="true">
@@ -740,11 +700,11 @@ function Welcome({
           <div className="orbital orbital-two" />
           <div className="art-spark">✳</div>
           <div className="art-card">
-            <span>THE CREATIVE FORMULA</span>
+            <span>YOUTUBE VIDEO WORKSPACE</span>
             <h2>
-              Curiosity
+              Channel rules
               <br />
-              <em>meets chaos.</em>
+              <em>and video plans.</em>
             </h2>
             <div className="art-wave">
               <i />
@@ -761,20 +721,20 @@ function Welcome({
               <i />
             </div>
             <div className="art-card-foot">
-              <span>OOPS PROTOCOL</span>
-              <span>SHORTS + VIDEOS ↗</span>
+              <span>SUPABASE</span>
+              <span>SHORTS + LONG-FORM ↗</span>
             </div>
           </div>
           <div className="floating-label label-one">
-            <Lightbulb size={16} /> One unexpected idea
+            <Lightbulb size={16} /> Channel rules
           </div>
           <div className="floating-label label-two">
-            <Clapperboard size={16} /> A whole new story
+            <Clapperboard size={16} /> Production brief
           </div>
         </div>
       </main>
       <footer className="welcome-footer">
-        A little science. A little absurdity. A lot of possibility.
+        Google account → private Supabase workspace → YouTube production brief
       </footer>
     </div>
   );
@@ -806,12 +766,12 @@ function Overview({
     <>
       <div className="page-heading">
         <div>
-          <span className="eyebrow">YOUR CREATIVE HEADQUARTERS</span>
+          <span className="eyebrow">YOUR YOUTUBE WORKSPACE</span>
           <h1>
-            Make something <em>unexpected.</em>
+            Plan the next <em>video.</em>
             <span className="heading-star">✳</span>
           </h1>
-          <p>Good ideas need a place to grow. Welcome to yours.</p>
+          <p>Keep the channel, story, assets, and production handoff together.</p>
         </div>
         <Button className="accent-button" onPress={onNew}>
           <Plus size={17} /> New idea
@@ -823,17 +783,16 @@ function Overview({
             <i /> THE OOPS PROTOCOL
           </span>
           <h2>
-            Smart facts.
+            Shorts.
             <br />
-            <span>Questionable decisions.</span>
+            <span>Long-form videos.</span>
           </h2>
           <p>
-            From a spark of curiosity to a story worth sharing.
-            <br />
-            Your characters, resources, and next great video. All here.
+            Start with an idea, add the required detail, and save the brief
+            before you hand it to ChatGPT.
           </p>
           <button className="hero-link" onClick={() => onView("ideas")}>
-            Find your next story{" "}
+            Open ideas{" "}
             <span>
               <ArrowRight size={18} />
             </span>
@@ -948,9 +907,7 @@ function Overview({
             </span>
             <div>
               <strong>A cast with character.</strong>
-              <p>
-                Nix, Byte, Robo, and Cat. Keep their look and voice consistent.
-              </p>
+              <p>Add the characters, voices, and references you actually use.</p>
             </div>
             <ArrowRight size={18} />
           </button>

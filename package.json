@@ -15,7 +15,7 @@
   "scripts": {
     "predev": "npm run env:check -- --mode=development",
     "dev": "next dev",
-    "prebuild": "npm run env:check -- --mode=production",
+    "prebuild": "npm run env:check -- --mode=production --require-cloud",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

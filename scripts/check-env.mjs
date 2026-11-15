@@ -66,12 +66,17 @@ for (const name of ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_APP_URL"]) {
     errors.push(`${name}: invalid URL.`);
   }
 }
+const approvedEmails = (process.env.OWNER_EMAIL || "")
+  .split(/[,\n;\s]+/)
+  .map((email) => email.trim())
+  .filter(Boolean);
 if (
-  process.env.OWNER_EMAIL &&
-  !placeholder(process.env.OWNER_EMAIL) &&
-  !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(process.env.OWNER_EMAIL)
+  approvedEmails.length &&
+  approvedEmails.some((email) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
 )
-  errors.push("OWNER_EMAIL: enter one email address.");
+  errors.push(
+    "OWNER_EMAIL: enter one or more email addresses separated by commas.",
+  );
 const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
 let privilegedPublicKey = publicKey.startsWith("sb_secret_");
 try {
@@ -94,15 +99,16 @@ if (missing.length || errors.length) {
   console.log(
     "Read .virtual.env and docs/environment.md. Credential values were not printed.",
   );
-  if (
-    flags.has("--require-cloud") ||
-    flags.has("--require-companion") ||
-    errors.length
-  )
+    if (
+      mode === "production" ||
+      flags.has("--require-cloud") ||
+      flags.has("--require-companion") ||
+      errors.length
+    )
     process.exitCode = 1;
   else
     console.log(
-      "Sample/demo use remains available. Cloud setup has not been verified.",
+      "Only the sign-in/setup boundary is available. Cloud setup has not been verified.",
     );
 } else {
   console.log(

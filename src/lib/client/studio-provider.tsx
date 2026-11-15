@@ -28,15 +28,12 @@ import {
 } from "@/lib/domain";
 import { createWorkspace } from "@/lib/seed";
 
-const DEMO_KEY = "videlity:demo:v1";
-// Keep the former key as a read-only fallback so the rebrand does not lose drafts.
-const LEGACY_DEMO_KEY = "shortforge:demo:v1";
 type User = { id: string; email: string };
 type Studio = {
   workspace: Workspace;
   runs: ProductionRun[];
   notifications: WorkspaceNotification[];
-  mode: "demo" | "cloud";
+  mode: "cloud";
   isLoading: boolean;
   isSaving: boolean;
   error: string | null;
@@ -116,18 +113,16 @@ function browserSupabase() {
 
 export function StudioProvider({
   children,
-  mode: forcedMode,
 }: {
   children: ReactNode;
-  mode?: "demo";
 }) {
   const configured = Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL &&
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
   );
-  const mode = forcedMode === "demo" || !configured ? "demo" : "cloud";
+  const mode = "cloud" as const;
   const [workspace, setWorkspace] = useState<Workspace>(() =>
-    createWorkspace(false),
+    createWorkspace(),
   );
   const [runs, setRuns] = useState<ProductionRun[]>([]);
   const [notifications, setNotifications] = useState<WorkspaceNotification[]>(
@@ -144,33 +139,6 @@ export function StudioProvider({
   useEffect(() => {
     current.current = { workspace, runs, notifications, revision };
   }, [workspace, runs, notifications, revision]);
-
-  const persistDemo = useCallback(
-    (
-      state: Workspace,
-      nextRuns: ProductionRun[],
-      nextNotifications: WorkspaceNotification[],
-    ) => {
-      const savedAt = new Date().toISOString();
-      try {
-        localStorage.setItem(
-          DEMO_KEY,
-          JSON.stringify({
-            state,
-            runs: nextRuns,
-            notifications: nextNotifications,
-            savedAt,
-          }),
-        );
-      } catch {
-        throw new StudioError(
-          "Your browser could not save this demo. Export a backup or free local storage before trying again.",
-        );
-      }
-      setLastSaved(savedAt);
-    },
-    [],
-  );
 
   const receiveEnvelope = useCallback(
     (envelope: WorkspaceEnvelope, includeWorkspace: boolean) => {
@@ -195,7 +163,6 @@ export function StudioProvider({
   );
 
   const refresh = useCallback(async () => {
-    if (mode === "demo") return;
     try {
       const envelope = await api<WorkspaceEnvelope>("/api/workspace");
       receiveEnvelope(envelope, true);
@@ -206,48 +173,25 @@ export function StudioProvider({
       setError(message);
       throw cause;
     }
-  }, [mode, receiveEnvelope]);
+  }, [receiveEnvelope]);
 
   useEffect(() => {
     let disposed = false;
     async function initialize() {
       try {
-        if (mode === "demo") {
-          const saved =
-            localStorage.getItem(DEMO_KEY) ??
-            localStorage.getItem(LEGACY_DEMO_KEY);
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            const state = workspaceSchema.parse(parsed.state);
-            const savedRuns = productionRunSchema
-              .array()
-              .parse(parsed.runs ?? []);
-            const savedNotifications = notificationSchema
-              .array()
-              .parse(parsed.notifications ?? []);
-            if (!disposed) {
-              setWorkspace(state);
-              setRuns(savedRuns);
-              setNotifications(savedNotifications);
-              setLastSaved(parsed.savedAt ?? null);
-              current.current = {
-                workspace: state,
-                runs: savedRuns,
-                notifications: savedNotifications,
-                revision: 0,
-              };
-            }
-          } else if (!disposed) {
-            const state = createWorkspace(true);
-            setWorkspace(state);
-            current.current.workspace = state;
-          }
-        } else {
-          const auth = await api<{ user: User | null }>("/api/auth");
-          if (auth.user) {
-            const envelope = await api<WorkspaceEnvelope>("/api/workspace");
-            if (!disposed) receiveEnvelope(envelope, true);
-          }
+        const auth = await api<{
+          configured: boolean;
+          user: User | null;
+          error?: string;
+        }>("/api/auth");
+        if (auth.user) {
+          const envelope = await api<WorkspaceEnvelope>("/api/workspace");
+          if (!disposed) receiveEnvelope(envelope, true);
+        } else if (!auth.configured && !disposed) {
+          setError(
+            auth.error ||
+              "Configure Supabase and your approved Google account before using Videlity.",
+          );
         }
       } catch (cause) {
         if (!disposed)
@@ -264,7 +208,7 @@ export function StudioProvider({
     return () => {
       disposed = true;
     };
-  }, [mode, receiveEnvelope]);
+  }, [receiveEnvelope]);
 
   useEffect(() => {
     if (mode !== "cloud" || !user) return;
@@ -293,7 +237,7 @@ export function StudioProvider({
           [401, 403].includes(cause.status)
         ) {
           setUser(null);
-          setWorkspace(createWorkspace(false));
+          setWorkspace(createWorkspace());
           setRuns([]);
           setNotifications([]);
           setError(
@@ -377,30 +321,21 @@ export function StudioProvider({
           throw new StudioError(
             "Cancel the episode's active production run before deleting it.",
           );
-        let nextRevision = current.current.revision;
-        if (mode === "demo")
-          persistDemo(
-            validated.data,
-            current.current.runs,
-            current.current.notifications,
-          );
-        else {
-          const response = await api<{ revision: number }>("/api/workspace", {
-            method: "PUT",
-            body: JSON.stringify({
-              state: validated.data,
-              expectedRevision: current.current.revision,
-            }),
-          });
-          nextRevision = response.revision;
-          setLastSaved(new Date().toISOString());
-        }
+        const response = await api<{ revision: number }>("/api/workspace", {
+          method: "PUT",
+          body: JSON.stringify({
+            state: validated.data,
+            expectedRevision: current.current.revision,
+          }),
+        });
+        const nextRevision = response.revision;
+        setLastSaved(new Date().toISOString());
         current.current.workspace = validated.data;
         current.current.revision = nextRevision;
         setWorkspace(validated.data);
         setRevision(nextRevision);
       }),
-    [mode, mutate, persistDemo],
+    [mutate],
   );
 
   const queueRun = useCallback(
@@ -433,39 +368,17 @@ export function StudioProvider({
           throw new StudioError(
             "This production brief is too large. Shorten the episode or linked resource notes.",
           );
-        const now = new Date().toISOString();
-        let run: ProductionRun;
-        if (mode === "demo") {
-          run = {
-            id: crypto.randomUUID(),
-            episodeId,
-            status: "queued",
-            progress: 0,
-            message:
-              "Local demo job. Connect Supabase and the companion to receive real production updates.",
-            brief,
-            result: null,
-            createdAt: now,
-            updatedAt: now,
-          };
-          persistDemo(
-            current.current.workspace,
-            [run, ...current.current.runs],
-            current.current.notifications,
-          );
-        } else {
-          run = (
-            await api<{ run: ProductionRun }>("/api/runs", {
-              method: "POST",
-              body: JSON.stringify({ episodeId }),
-            })
-          ).run;
-        }
+        const run = (
+          await api<{ run: ProductionRun }>("/api/runs", {
+            method: "POST",
+            body: JSON.stringify({ episodeId }),
+          })
+        ).run;
         current.current.runs = [run, ...current.current.runs];
         setRuns(current.current.runs);
         return run;
       }),
-    [mode, mutate, persistDemo],
+    [mutate],
   );
 
   const cancelRun = useCallback(
@@ -476,34 +389,19 @@ export function StudioProvider({
           throw new StudioError(
             "Only an active production run can be cancelled.",
           );
-        let cancelled: ProductionRun;
-        if (mode === "demo")
-          cancelled = {
-            ...run,
-            status: "cancelled",
-            message: "Cancelled by creator.",
-            updatedAt: new Date().toISOString(),
-          };
-        else
-          cancelled = (
-            await api<{ run: ProductionRun }>(`/api/runs/${id}`, {
-              method: "PATCH",
-              body: JSON.stringify({ action: "cancel" }),
-            })
-          ).run;
+        const cancelled = (
+          await api<{ run: ProductionRun }>(`/api/runs/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ action: "cancel" }),
+          })
+        ).run;
         const nextRuns = current.current.runs.map((item) =>
           item.id === id ? cancelled : item,
         );
-        if (mode === "demo")
-          persistDemo(
-            current.current.workspace,
-            nextRuns,
-            current.current.notifications,
-          );
         current.current.runs = nextRuns;
         setRuns(nextRuns);
       }),
-    [mode, mutate, persistDemo],
+    [mutate],
   );
 
   const completeRun = useCallback(
@@ -515,71 +413,36 @@ export function StudioProvider({
           throw new StudioError(
             "Only an active production run can accept results.",
           );
-        let completed: ProductionRun;
-        if (mode === "demo")
-          completed = {
-            ...run,
-            status: "completed",
-            progress: 100,
-            result: validated,
-            message: "Results attached by the creator.",
-            updatedAt: new Date().toISOString(),
-          };
-        else
-          completed = (
-            await api<{ run: ProductionRun }>(`/api/runs/${id}`, {
-              method: "PATCH",
-              body: JSON.stringify({ action: "complete", result: validated }),
-            })
-          ).run;
+        const completed = (
+          await api<{ run: ProductionRun }>(`/api/runs/${id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ action: "complete", result: validated }),
+          })
+        ).run;
         const nextRuns = current.current.runs.map((item) =>
           item.id === id ? completed : item,
         );
-        let nextNotifications = current.current.notifications;
-        if (mode === "demo") {
-          nextNotifications = [
-            {
-              id: crypto.randomUUID(),
-              runId: id,
-              episodeId: run.episodeId,
-              title: "Your video is ready for review",
-              message: "Results attached by the creator.",
-              read: false,
-              createdAt: new Date().toISOString(),
-            },
-            ...nextNotifications,
-          ];
-          persistDemo(current.current.workspace, nextRuns, nextNotifications);
-        }
         current.current.runs = nextRuns;
-        current.current.notifications = nextNotifications;
         setRuns(nextRuns);
-        setNotifications(nextNotifications);
+        setNotifications(current.current.notifications);
       }),
-    [mode, mutate, persistDemo],
+    [mutate],
   );
 
   const markNotificationsRead = useCallback(
     (ids: string[]) =>
       mutate(async () => {
-        if (mode === "cloud")
-          await api("/api/notifications", {
-            method: "PATCH",
-            body: JSON.stringify({ ids }),
-          });
+        await api("/api/notifications", {
+          method: "PATCH",
+          body: JSON.stringify({ ids }),
+        });
         const nextNotifications = current.current.notifications.map((item) =>
           ids.includes(item.id) ? { ...item, read: true } : item,
         );
-        if (mode === "demo")
-          persistDemo(
-            current.current.workspace,
-            current.current.runs,
-            nextNotifications,
-          );
         current.current.notifications = nextNotifications;
         setNotifications(nextNotifications);
       }),
-    [mode, mutate, persistDemo],
+    [mutate],
   );
 
   const signIn = useCallback(async () => {
@@ -597,7 +460,7 @@ export function StudioProvider({
   const signOut = useCallback(async () => {
     await api("/api/auth/sign-out", { method: "POST" });
     setUser(null);
-    setWorkspace(createWorkspace(false));
+    setWorkspace(createWorkspace());
     setRuns([]);
     setNotifications([]);
     setRevision(0);
@@ -605,10 +468,6 @@ export function StudioProvider({
   }, []);
   const uploadFile = useCallback(
     async (file: File) => {
-      if (mode === "demo")
-        throw new StudioError(
-          "File storage requires Supabase. You can save notes and HTTPS links in the demo.",
-        );
       const { path, token } = await api<{
         path: string;
         token: string;
@@ -634,7 +493,7 @@ export function StudioProvider({
         size: file.size,
       };
     },
-    [mode],
+    [],
   );
   const resolveResourceUrl = useCallback(async (resource: Resource) => {
     if (resource.storagePath)
@@ -650,13 +509,12 @@ export function StudioProvider({
 
   const deleteStoredFile = useCallback(
     async (path: string) => {
-      if (mode === "cloud")
-        await api("/api/assets", {
-          method: "DELETE",
-          body: JSON.stringify({ path }),
-        });
+      await api("/api/assets", {
+        method: "DELETE",
+        body: JSON.stringify({ path }),
+      });
     },
-    [mode],
+    [],
   );
 
   return (

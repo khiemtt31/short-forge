@@ -19,8 +19,9 @@ This is the living phase-one delivery ledger. Status meanings: **Implementing** 
 | SF-13 | Owner links ChatGPT companion and executes real Dreamina handoff  | Owner / Integration         | Live run with accessible result and notification        | External setup |
 | VD-01 | Checkpoint existing implementation before Videlity adaptation | Coordinator | Recovery commit `2082185`, private environment excluded | Accepted |
 | VD-02 | Videlity branding and Shorts/long-form editing and templates | Frontend / Backend | P03/P04/P07/P13; format, timeline, scenes, persistence | Local verified |
-| VD-03 | Compatible imports/demo recovery and format-aware companion | Coordinator / Integration | P08/P10/P11/P13; legacy v1, MCP validation and snapshot | Local verified |
-| VD-04 | Integrated QA, independent review, docs and release evidence | QA / Reviewer / Coordinator | Lint, types, 160 unit tests, build, 29 production browser tests | Local verified |
+| VD-03 | Compatible imports and format-aware companion | Coordinator / Integration | P08/P10/P11/P13; legacy v1, MCP validation and snapshot | Local verified |
+| VD-04 | Integrated QA, independent review, docs and release evidence | QA / Reviewer / Coordinator | Lint, types, unit tests, build, browser auth gate | Verification |
+| VD-05 | Remove demo routes, sample state, and browser workspace fallback | Coordinator / Frontend / Backend | Authenticated-only entry, empty first workspace, approved-account allowlist | Local verified |
 
 ## Definition of ready
 
@@ -36,4 +37,4 @@ After the initial release, track bugs with reproduction steps and expected behav
 
 Local verification on 2026-11-08: strict lint, TypeScript, 101 automated tests (including both PostgreSQL migrations), and production build passed. Final browser evidence is in [acceptance](acceptance.md). SF-12 and SF-13 remain part of phase-one acceptance; they need owner account configuration and a real public deployment.
 
-Videlity verification on 2026-11-14: strict lint, TypeScript, **160 automated tests** (including all three migrations), production build, **29 production browser tests**, desktop/mobile screenshots, keyboard/reduced motion, and independent review passed. The recovery checkpoint is `2082185`; the verified adaptation is committed locally immediately after it. Hosted migration, real companion consent/import, generation, and deployment are still external acceptance, not inferred from local tests.
+Videlity verification on 2026-11-14 is historical baseline evidence. The authenticated-only workspace verification on 2026-11-15 supersedes its demo/browser claims; current commands and remaining hosted checks are recorded in [acceptance](acceptance.md). Hosted migration, real companion consent/import, generation, and deployment remain external acceptance, not inferred from local tests.

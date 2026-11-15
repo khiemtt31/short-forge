@@ -13,9 +13,11 @@ import { createWorkspace } from "@/lib/seed";
 let db: PGlite;
 const ownerId = "50000000-0000-4000-8000-000000000001";
 const otherId = "50000000-0000-4000-8000-000000000002";
+const approvedId = "50000000-0000-4000-8000-000000000003";
 const ownerEmail = "owner@example.org";
+const approvedEmail = "approved@example.org";
 const resource = "https://studio.example.org/api/mcp";
-const state = createWorkspace(false);
+const state = createWorkspace();
 const episode = createEpisode("SQL acceptance episode");
 state.episodes = [episode];
 
@@ -37,6 +39,8 @@ async function actor<T>(
 }
 const asOwner = <T>(callback: () => Promise<T>) =>
   actor("authenticated", { sub: ownerId, email: ownerEmail }, callback);
+const asApproved = <T>(callback: () => Promise<T>) =>
+  actor("authenticated", { sub: approvedId, email: approvedEmail }, callback);
 const asAdmin = <T>(callback: () => Promise<T>) =>
   actor("service_role", {}, callback);
 
@@ -83,9 +87,18 @@ beforeAll(async () => {
       "utf8",
     ),
   );
+  await db.exec(
+    await readFile(
+      new URL(
+        "../../supabase/migrations/202611150001_approved_google_accounts.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
   await db.query(
-    "insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now()),($3,'other@example.org',now())",
-    [ownerId, ownerEmail, otherId],
+    "insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now()),($3,'other@example.org',now()),($4,$5,now())",
+    [ownerId, ownerEmail, otherId, approvedId, approvedEmail],
   );
 }, 30000);
 afterAll(async () => {
@@ -104,7 +117,7 @@ describe("actual PostgreSQL migration, owner isolation and production atomicity"
     ).rejects.toThrow("FORBIDDEN");
     await db.query(
       "insert into public.shortforge_auth_config(id,owner_email,companion_resource) values(true,$1,$2)",
-      [ownerEmail, resource],
+      [`${ownerEmail},${approvedEmail}`, resource],
     );
   });
   it("initializes once and never replaces an existing workspace on retry", async () => {
@@ -122,6 +135,23 @@ describe("actual PostgreSQL migration, owner isolation and production atomicity"
       ),
     );
     expect(retried.rows[0].data.episodes).toHaveLength(1);
+  });
+  it("allows each approved account to initialize only its own workspace", async () => {
+    const initialized = await asApproved(() =>
+      db.query<{ user_id: string }>(
+        "select * from public.initialize_workspace($1,$2)",
+        [approvedId, state],
+      ),
+    );
+    expect(initialized.rows[0].user_id).toBe(approvedId);
+    await expect(
+      actor("authenticated", { sub: otherId, email: "other@example.org" }, () =>
+        db.query("select * from public.initialize_workspace($1,$2)", [
+          otherId,
+          state,
+        ]),
+      ),
+    ).rejects.toThrow("FORBIDDEN");
   });
   it("rejects other accounts, spoofed owner email, and OAuth raw table access", async () => {
     await expect(

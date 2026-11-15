@@ -12,7 +12,7 @@ export async function GET() {
       return json({
         configured: false,
         user: null,
-        error: "Configure OWNER_EMAIL to enable your private workspace.",
+        error: "Configure OWNER_EMAIL with one or more approved Google accounts to enable your private workspace.",
       });
     }
     const { user } = await requireOwner();

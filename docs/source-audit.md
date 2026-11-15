@@ -16,9 +16,9 @@ This commit captures the existing implementation before reimplementation (124 ch
 | --- | --- | --- |
 | Domain | Only 9:16, duration/beat coordinates capped at 180 seconds | Explicit Shorts/long-form format, paired aspect ratio, format-aware duration and longer storyboards |
 | Production | Exactly two prompts described as ten-second parts | Retain Shorts workflow; add ordered long-form scene prompts and external assembly guidance |
-| Brief storage | 30,000-character snapshot ceiling | Bounded 120,000-character snapshots across demo, server, and additive SQL migration |
+| Brief storage | 30,000-character snapshot ceiling | Bounded 120,000-character snapshots across client, server, and additive SQL migration |
 | Interface | Universal Short wording and hardcoded 9:16 badges | Videlity branding, video-neutral copy, creation/editing/filtering by format and actual ratios |
-| Persistence | Existing v1 documents and ShortForge browser/storage keys | Read defaults for old Shorts; prefer new demo key with non-destructive legacy fallback; preserve cloud identifiers |
+| Persistence | Existing v1 documents and ShortForge browser/storage keys | Read defaults for old Shorts, remove the demo/local workspace path, and preserve cloud identifiers |
 | Companion | Shorts-only workflow, names and packaging | Rebrand source/package and expose both formats without changing owner/OAuth authorization |
 | Existing strengths | Owner-scoped server routes, RLS, CAS revisions, immutable briefs, terminal/replay protections, private upload ledger | Preserve these contracts; extend rather than rewrite working infrastructure |
 

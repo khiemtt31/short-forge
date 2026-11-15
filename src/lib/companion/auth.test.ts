@@ -15,6 +15,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
 vi.mock("@/lib/env", () => ({
   getPublicEnv: mocks.getPublicEnv,
+  parseApprovedEmails: (value: string | undefined) =>
+    (value || "")
+      .split(/[,\n;\s]+/)
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
   requireServerEnv: mocks.requireServerEnv,
 }));
 vi.mock("@/lib/supabase/admin", () => ({

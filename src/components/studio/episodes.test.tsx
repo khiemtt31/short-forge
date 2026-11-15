@@ -12,7 +12,7 @@ const studio = vi.hoisted(() => ({
   updateWorkspace: vi.fn<(next: Workspace) => Promise<void>>(),
   queueRun: vi.fn(),
   runs: [],
-  mode: "demo",
+  mode: "cloud",
   isSaving: false,
 }));
 vi.mock("@/lib/client/studio-provider", () => ({
@@ -20,7 +20,19 @@ vi.mock("@/lib/client/studio-provider", () => ({
 }));
 
 beforeEach(() => {
-  studio.workspace = createWorkspace(false);
+  studio.workspace = createWorkspace();
+  studio.workspace.characters = [
+    {
+      id: crypto.randomUUID(),
+      name: "Test character",
+      role: "Lead",
+      personality: "Creator-approved test characterization.",
+      visualNotes: "Creator-approved test visual notes.",
+      voiceNotes: "Creator-approved test voice notes.",
+      color: "#a78bfa",
+      resourceIds: [],
+    },
+  ];
   studio.isSaving = false;
   studio.updateWorkspace.mockReset().mockResolvedValue(undefined);
   studio.queueRun.mockReset().mockResolvedValue(undefined);

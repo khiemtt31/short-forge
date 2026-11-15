@@ -146,7 +146,7 @@ export async function readWorkspace(
   }
   const created = await client.rpc("initialize_workspace", {
     p_user_id: userId,
-    p_data: createWorkspace(false),
+    p_data: createWorkspace(),
   });
   checkDatabaseError(created.error);
   const row = workspaceRowSchema.parse(firstRow(created.data));

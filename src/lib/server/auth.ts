@@ -5,25 +5,26 @@ import { getServerSupabase } from "@/lib/supabase/server";
 import { HttpError } from "./http";
 
 export function assertOwnerUser(user: User): void {
-  let ownerEmail;
+  let ownerEmails: string[];
   try {
-    ownerEmail = requireServerEnv().ownerEmail;
+    const env = requireServerEnv();
+    ownerEmails = env.ownerEmails ?? [env.ownerEmail];
   } catch {
     throw new HttpError(
       503,
-      "Configure the owner account before signing in.",
+      "Configure an approved Google account before signing in.",
       "NOT_CONFIGURED",
     );
   }
   if (
     !user.email ||
     !user.email_confirmed_at ||
-    user.email.trim().toLowerCase() !== ownerEmail ||
+    !ownerEmails.includes(user.email.trim().toLowerCase()) ||
     user.is_anonymous
   )
     throw new HttpError(
       403,
-      "This workspace is restricted to its owner.",
+      "This workspace is restricted to approved Google accounts.",
       "OWNER_ONLY",
     );
 }

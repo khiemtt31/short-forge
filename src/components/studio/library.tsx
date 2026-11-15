@@ -74,14 +74,14 @@ const kindIcons = {
 };
 
 export function Resources({ notify }: { notify: Notify }) {
-  const { workspace, updateWorkspace, deleteStoredFile, mode, user, isSaving } =
+  const { workspace, updateWorkspace, deleteStoredFile, user, isSaving } =
     useStudio();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [kind, setKind] = useState("all");
   const [editing, setEditing] = useState<Resource | "new" | null>(null);
   const [preview, setPreview] = useState<Resource | null>(null);
-  const cleanupKey = `shortforge:file-cleanup:${user?.id || "demo"}`;
+  const cleanupKey = `shortforge:file-cleanup:${user?.id || "signed-out"}`;
   const [cleanup, setCleanup] = useState<FileCleanup[]>(() =>
     readCleanupQueue(cleanupKey),
   );
@@ -183,9 +183,8 @@ export function Resources({ notify }: { notify: Notify }) {
           <span>resources in your library</span>
         </div>
         <p>
-          {mode === "demo"
-            ? "Demo links and notes stay on this device. Cloud files need your Supabase workspace."
-            : "Private files live in Supabase Storage. External links stay with their original provider."}
+          Private files live in your private Supabase Storage. External links
+          stay with their original provider.
         </p>
       </div>
       {cleanup.length > 0 && (
@@ -369,7 +368,6 @@ function ResourceDialog({
     updateWorkspace,
     uploadFile,
     deleteStoredFile,
-    mode,
     user,
     isSaving,
   } = useStudio();
@@ -421,7 +419,7 @@ function ResourceDialog({
       setUploading(true);
       void deleteStoredFile(draft.storagePath)
         .then(() => {
-          const key = `shortforge:file-cleanup:${user?.id || "demo"}`;
+          const key = `shortforge:file-cleanup:${user?.id || "signed-out"}`;
           localStorage.setItem(
             key,
             JSON.stringify(
@@ -470,7 +468,7 @@ function ResourceDialog({
         };
         setDraft(next);
         setFile(null);
-        const key = `shortforge:file-cleanup:${user?.id || "demo"}`;
+        const key = `shortforge:file-cleanup:${user?.id || "signed-out"}`;
         const pending = readCleanupQueue(key);
         localStorage.setItem(
           key,
@@ -494,7 +492,7 @@ function ResourceDialog({
           : [parsed.data, ...workspace.resources],
       });
       if (next.storagePath) {
-        const key = `shortforge:file-cleanup:${user?.id || "demo"}`;
+        const key = `shortforge:file-cleanup:${user?.id || "signed-out"}`;
         try {
           localStorage.setItem(
             key,
@@ -587,20 +585,17 @@ function ResourceDialog({
             />
             {!resource && (
               <label
-                className={`upload-zone ${mode === "demo" ? "disabled" : ""}`}
+                className="upload-zone"
               >
                 <Upload size={23} />
                 <strong>
                   {file ? file.name : "Or choose a file to upload"}
                 </strong>
                 <span>
-                  {mode === "demo"
-                    ? "Cloud file uploads require your configured workspace"
-                    : "Images, videos, audio, and documents · Up to 100 MB"}
+                  Images, videos, audio, and documents · Up to 100 MB
                 </span>
                 <input
                   type="file"
-                  disabled={mode === "demo"}
                   onChange={selectFile}
                   aria-label="Choose resource file"
                   accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,audio/mpeg,audio/wav,audio/ogg,audio/mp4,application/pdf,text/plain,text/csv,application/json"
@@ -808,8 +803,8 @@ export function Characters({ notify }: { notify: Notify }) {
       <div className="info-callout">
         <Users size={19} />
         <p>
-          Your starter cast uses editable reference notes. Replace them with
-          your approved Oops Protocol character bible and original assets.
+          Add the approved Oops Protocol character bible and original assets
+          you want every production brief to use.
         </p>
       </div>
       <div className="character-grid">

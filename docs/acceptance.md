@@ -1,5 +1,19 @@
 # Acceptance evidence
 
+## Authenticated-only workspace — 2026-11-15
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| Demo route and sample state removal | Passed | `/src/app/demo/page.tsx` deleted; provider no longer reads or writes demo/local workspace state; first authenticated workspace is empty of fictional episodes, characters, resources, and templates; existing Supabase table and bucket identities remain unchanged |
+| Approved Google account allowlist | Passed locally | `OWNER_EMAIL` accepts a comma-separated allowlist; server auth, companion auth, fresh SQL policy function, and additive migration `202611150001_approved_google_accounts.sql` compare normalized approved emails; each approved account remains user-row scoped |
+| Lint | Passed | `npm run lint` completed without errors or warnings after the authenticated-only changes |
+| Typecheck | Passed | `npm run typecheck` completed after clearing stale `.next` route types generated for the deleted route |
+| Unit tests and coverage | Passed | `npm run test:coverage`: 154 tests in 20 files; 76.26% statements, 75.66% branches, 76.73% lines. Includes provider no-local-fallback checks, empty workspace checks, allowlist-aware auth contracts, and PostgreSQL migration coverage |
+| Production build | Passed | `NEXT_PUBLIC_SUPABASE_URL=https://project.supabase.co NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=local-publishable-key OWNER_EMAIL=owner@local.test NEXT_PUBLIC_APP_URL=http://localhost:3000 SUPABASE_SECRET_KEY=local-secret-key npm run build`; Next.js 16.4.5 emitted `/` plus authenticated API/OAuth/MCP routes and no `/demo` route |
+| Browser auth/API gate | Passed | `npm run test:e2e`: 4 Chromium tests; signed-out entry shows Google sign-in, `/demo` returns 404, private routes deny unconfigured access, and MCP origin/auth checks remain enforced |
+| Manual desktop/mobile/accessibility review | Passed locally | Synthetic-config dev server reviewed at 1440×1000 and iPhone 13 widths with reduced motion. Google button visible/focusable, storage checklist copy present, no horizontal overflow, `/demo` returned 404; focused button text was `Sign in with Google` |
+| Credentialed owner, Google Drive, ChatGPT, Dreamina, and deployment checks | Not verified | No real OAuth session, Supabase project migration, Google Drive integration, ChatGPT companion consent, Dreamina output, or Vercel deployment was claimed |
+
 ## CodeGraph integration — 2026-11-15
 
 | Check | Result | Evidence / scope |
@@ -9,7 +23,7 @@
 | CodeGraph query and sync | Passed | `npm run codegraph:explore -- "How does companion authentication reach the MCP route?"` returned the current cross-file flow; `npm run codegraph:sync` reported no changes |
 | Telemetry | Disabled | `npm exec -- codegraph telemetry off`; verified with `npm exec -- codegraph telemetry status`. This is a machine-local setting and is not committed |
 | OpenCode MCP wiring | Passed locally | CodeGraph installer created `opencode.jsonc`, added its marker-fenced guidance to `AGENTS.md`, and a stdio initialize/`tools/list` handshake advertised `codegraph_explore`; restart OpenCode to load the project configuration |
-| Repository verification | Passed | `npm run lint`; `npm run typecheck`; `npm run test:unit`: 160 tests in 20 files |
+| Repository verification | Historical baseline | The prior adaptation ledger recorded 160 tests; current 154-test authenticated-only results are recorded above |
 | Production build | Passed with synthetic local environment shape | `NEXT_PUBLIC_SUPABASE_URL=https://project.supabase.co NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=local-publishable-key OWNER_EMAIL=owner@local.test NEXT_PUBLIC_APP_URL=http://localhost:3000 npm run build`; no real cloud credentials, migration, provider execution, deployment, or agent configuration was claimed |
 | Browser / hosted CodeGraph agent flow | Not verified | The local index and CLI were verified; supported-agent MCP wiring and a fresh agent session remain explicit user-level setup |
 
@@ -20,14 +34,14 @@ Scope confirmed by the owner: rename the app to Videlity and adapt existing func
 | Check | Result | Evidence / scope |
 | --- | --- | --- |
 | Recovery checkpoint | Passed | Existing implementation committed before any adaptation; private environment files excluded |
-| Environment guards | Passed / expected failure | Empty demo configuration is allowed; `npm run env:check -- --require-cloud` exits 1 with variable names only |
+| Environment guards | Passed / expected failure | Missing configuration reports variable names only; production mode and `--require-cloud` exit 1 without opening a workspace |
 | Lint | Passed | `npm run lint -- --max-warnings 0`; zero warnings |
 | Typecheck | Passed | `npm run typecheck`; completed before production build |
-| Unit tests and coverage | Passed | `npm run test:coverage`: 160 tests in 20 files. Selected core: 76.23% statements, 75.67% branches, 76.69% lines. Includes eight editor tests with a mocked provider, app-route tests with mocked owner/database services, MCP round-trips, offline packaging, and demo storage recovery |
+| Unit tests and coverage | Historical baseline | The previous 160-test adaptation ledger is retained for comparison; current authenticated-only results are recorded above |
 | PostgreSQL migrations / state | Passed locally | 17 tests execute all three actual migrations in PGlite with modeled Supabase Auth/Storage; includes RLS/isolation, stale saves, cancellation/replay, archival, immutable long-form briefs and the replaced function's permissions |
 | Production build | Passed | `npm run build`, Next.js 16.4.5, with Supabase URL/publishable/secret/owner explicitly empty and `NEXT_PUBLIC_APP_URL=http://127.0.0.1:3100`; no cloud credentials or provider execution |
 | Production browser flows | Passed | `VIDELITY_E2E_PRODUCTION=1 npm run test:e2e`: **29/29 Chromium tests**, 28.8 seconds. Includes long-form creation/reload, timings beyond 180 seconds, scene add/edit/confirmed removal, format filters, template/duplicate/export behavior, readiness, immutable snapshots, legacy storage/backups, malformed imports, cancellation and fixture-result notifications |
-| Desktop / mobile / keyboard / reduced motion | Passed within demo scope | 1440×1000 desktop and 390×844 mobile editor flows; keyboard tab arrows, scene input traversal, Enter actions, navigation focus trap/Escape and reduced-motion checks; existing 320px long-title regression passes. No horizontal overflow observed; viewport and full-page screenshots inspected |
+| Desktop / mobile / keyboard / reduced motion | Historical baseline | The previous editor review was performed before demo removal; current signed-out desktop/mobile boundary review is recorded above |
 | Independent review | Passed within local scope | Reviewer inspected domain/provider/server/SQL, companion packaging/MCP/auth, editor state, format switching and documentation against `2082185`; no actionable findings. Static review does not prove hosted/provider behavior |
 | Credential-pattern scan / whitespace | Passed | No unexpected matches in versionable files; two explicitly synthetic test fixtures reviewed. Private `.env` remains ignored; `git diff --check` passes |
 | Hosted migration, OAuth, Dreamina, deployment | Not verified | No credentialed provider/deployment result claimed |
@@ -53,13 +67,13 @@ Local implementation evidence was refreshed on **2026-11-08**. The integrated so
 
 | Check                                 | Result                    | Evidence / scope                                                                                                                                                                                                                                                                                                                    |
 | ------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Environment checker, no configuration | Passed                    | Default command reports missing variable names without values and permits sample/demo use                                                                                                                                                                                                                                           |
+| Environment checker, no configuration | Superseded                | Current development behavior reports missing variable names and exposes only the sign-in/setup boundary; it does not permit workspace/sample data                                                                                                                                                                                 |
 | Environment checker, strict cloud     | Passed expected failure   | `node scripts/check-env.mjs --require-cloud` exits 1 with empty configuration                                                                                                                                                                                                                                                       |
 | Lint                                  | Passed                    | `npm run lint -- --max-warnings 0`; no errors or warnings.                                                                                                                                                                                                                                                                          |
 | Typecheck                             | Passed                    | `npm run typecheck`; Next.js type generation and strict TypeScript; run before build.                                                                                                                                                                                                                                               |
 | Unit tests and coverage               | Passed                    | `npm run test:coverage`: 101 tests in 16 files. Selected core coverage: 70.72% statements, 71.01% branches, 71.71% lines. Includes domain, owner/auth, MCP protocol, uploader, stale writes and production-env expansion checks. External provider I/O remains unverified.                                                          |
 | PostgreSQL migration/state tests      | Passed locally            | 14 tests execute both actual migrations in PostgreSQL WASM (PGlite), with modeled Supabase Auth/Storage schemas. Covers RLS/owner isolation, CAS, duplicate runs, cancellation/replay, metadata-bound archival and preservation of newer drafts. Not a hosted Supabase migration.                                                   |
-| Production build                      | Passed                    | `npm run build`, Next.js 16.4.5; static app/demo and dynamic owner/API/OAuth/MCP routes generated without credentials.                                                                                                                                                                                                              |
+| Production build                      | Historical baseline        | Previous build evidence mentioned the deleted demo route; current production-build evidence is recorded in the authenticated-only section after rerun.                                                                                                                                                                              |
 | Desktop browser flows                 | Passed                    | 17/17 Playwright tests against the production build (`SHORTFORGE_E2E_PRODUCTION=1 npm run test:e2e`), 14.3 seconds. Episode persistence/search, resources, characters, templates, backups, readiness, cancellation, creator-attached result, notifications and draft guards. Desktop screenshot: `test-results/studio-desktop.png`. |
 | Mobile, keyboard, reduced motion      | Passed                    | 390×844 mobile and 1440×1000 desktop screenshots inspected; keyboard tabs, navigation focus trap/Escape restoration, reduced motion and 320px long-title reflow checked. Mobile screenshot: `test-results/studio-mobile.png`.                                                                                                       |
 | Independent review                    | Passed within local scope | QA reviewed auth, SQL/RPC, storage, callbacks, archival and data-loss paths. Stale refresh, template draft loss, navigation guards, focus, upload cleanup, old active-run visibility, filename rules and live DB owner enforcement for MCP were corrected. No remaining actionable defect found in reviewed source/tested flows.    |
@@ -95,7 +109,7 @@ These require the final HTTPS origin, native OAuth setup, the owner's ChatGPT ac
 Deployment is **not yet verified**. The owner has not supplied/configured production environment values in this repository.
 
 - Record the real Vercel production URL and deployed commit.
-- Open the URL from a signed-out/incognito browser; verify the sign-in/setup boundary and safe demo.
+- Open the URL from a signed-out/incognito browser; verify the sign-in/setup boundary and confirm no workspace data or `/demo` route is available.
 - Complete production owner login and callback, file round-trip, workspace save, and companion consent on the real hostname.
 - Confirm production secrets were not attached to untrusted previews or committed to GitHub.
 - Confirm the GitHub CI result and Vercel Git deployment correspond to the same reviewed commit.
@@ -117,6 +131,6 @@ Deployment is **not yet verified**. The owner has not supplied/configured produc
 
 - Run collections include the most recent 200 plus active runs (up to the 1,000-episode bound). Notifications include the most recent 200 plus up to 1,000 unread entries. Older terminal runs remain in the database and can be fetched by exact MCP run ID; the UI has no unlimited-history pagination.
 - HTTP polling checks foreground production state about every 15 seconds and on focus/visibility changes. No closed-browser push, email, renderer, cleanup scheduler, or automatic YouTube publisher is configured.
-- The environment guard validates production-specific file priority and variable expansion before compilation, rejects misplaced privileged public keys without printing values, and deliberately permits empty demo configuration.
+- The environment guard validates production-specific file priority and variable expansion before compilation, rejects misplaced privileged public keys without printing values, and requires cloud configuration for production builds.
 - `npm audit` reports zero known vulnerabilities for the installed lockfile. GitHub Actions references are pinned to verified v7 commit hashes; hosted workflow execution is still unverified.
 - The companion package requires a real reachable HTTPS deployment and verified OAuth discovery before packaging. No placeholder package was uploaded or installed.

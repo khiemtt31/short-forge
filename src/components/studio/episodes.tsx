@@ -306,7 +306,7 @@ export function EpisodeEditor({
   notify: Notify;
   onProduction: () => void;
 }) {
-  const { workspace, updateWorkspace, queueRun, isSaving, runs, mode } =
+  const { workspace, updateWorkspace, queueRun, isSaving, runs } =
     useStudio();
   const [draft, setDraft] = useState<Episode>(() => structuredClone(episode));
   const [source, setSource] = useState(episode);
@@ -408,9 +408,7 @@ export function EpisodeEditor({
       const queuedVersion = editVersion.current;
       await queueRun(episode.id);
       notify(
-        mode === "demo"
-          ? "Demo run queued locally. Connect your cloud workspace for real companion execution."
-          : "Production brief queued. Open your ChatGPT session and use the Videlity companion.",
+        "Production brief queued. Open your ChatGPT session and use the Videlity companion.",
       );
       if (editVersion.current === queuedVersion) onProduction();
       else notify("The saved brief was queued. Your newer edits remain unsaved in this editor.");

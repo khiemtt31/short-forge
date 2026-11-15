@@ -11,7 +11,7 @@ body:
     id: reproduce
     attributes:
       label: Steps to reproduce
-      description: Include demo/cloud mode, route, browser, and relevant run ID. Never include credentials.
+      description: Include route, browser, account/setup state, and relevant run ID. Never include credentials.
     validations:
       required: true
   - type: textarea

@@ -29,9 +29,9 @@ function check(cwd: string, args: string[] = []) {
   });
 }
 describe("build-time environment guard", () => {
-  it("allows the intentional unconfigured demo but fails strict cloud setup", async () => {
+  it("requires cloud configuration for production builds", async () => {
     const path = await directory();
-    expect(check(path).status).toBe(0);
+    expect(check(path).status).toBe(1);
     expect(check(path, ["--require-cloud"]).status).toBe(1);
   });
   it("blocks a misplaced secret in a production-specific file without printing it", async () => {

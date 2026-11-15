@@ -10,9 +10,9 @@ Videlity also supports **long-form YouTube in 16:9**. Start from the 10-minute t
 
 The current owner decision is **English only**, superseding the earlier Vietnamese interface request.
 
-## Seeded assumptions to finalize
+## Creator-owned setup
 
-The code provides helpful starting roles: Nix as curious lead, Byte as chaotic experimenter, Robo as deadpan explainer, and Cat as wildcard. These personalities, voices, designs, tagline, and audience wording are **editable assumptions**, not recovered approved model sheets or confirmed channel canon. Cloud initialization does not invent reference files or published episodes.
+The app does not insert a starter cast, fictional episode, or reusable formula into a new cloud workspace. Add the actual characters, voices, designs, tagline, audience wording, and approved channel rules here; these are creator-owned inputs, not recovered canon.
 
 For each character, upload the approved turnaround/reference images, palette, outfit, proportions, voice samples, delivery notes, and prohibited changes. Attach those resources to the character so production briefs can include continuity context. Store the approved outro, music rights notes, caption style, logo, and thumbnail references in the library.
 

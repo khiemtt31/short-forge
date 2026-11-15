@@ -7,6 +7,7 @@ Use a fresh development project first. In Supabase's SQL editor, run these compl
 1. `supabase/migrations/202611070001_initial.sql` — workspace, owner authorization, runs, notifications, private bucket, and OAuth audience hook.
 2. `supabase/migrations/202611070002_companion_uploads.sql` — run-bound upload ledger and atomic archival operations.
 3. `supabase/migrations/202611140001_videlity_video_formats.sql` — format-neutral completion notifications and 120,000-character production briefs.
+4. `supabase/migrations/202611150001_approved_google_accounts.sql` — allows the existing authorization row to contain an explicit comma-separated Google-account allowlist.
 
 Keep all applied migrations in Git. If using Supabase CLI, link the intended project and inspect the pending diff before `supabase db push`; never use a reset command on production data. An existing installation applies only the new migration; historical migrations are not rewritten.
 
@@ -20,7 +21,7 @@ The migrations create the application tables, indexes, authorization helpers, re
 | `production_runs`                       | Immutable brief snapshot, episode reference, status, reported progress/message, real result links, timestamps                                  |
 | `notifications`                         | Owner-scoped production outcome messages and read state                                                                                        |
 | `production_uploads`                    | Server-only owner/run-bound upload ledger with exact path, expected bytes/MIME, expiration, finalized/discarded state, and durable resource ID |
-| `shortforge_auth_config`                | Server/admin-only singleton containing the allowed owner email and exact MCP resource audience                                                 |
+| `shortforge_auth_config`                | Server/admin-only singleton containing the approved Google email allowlist and exact MCP resource audience                                  |
 | `storage.objects` / `shortforge-assets` | Private original resource files under owner-specific paths                                                                                     |
 
 Workspace imports are validated against `src/lib/domain.ts`. Duplicate identifiers, invalid references, malformed timelines, and unsafe URLs are rejected. Deleting an attached resource must remove its character/episode/template references. Import/export covers metadata, not file binaries, account credentials, run history, or OAuth tokens.
@@ -29,19 +30,19 @@ The Videlity rebrand intentionally keeps `shortforge_auth_config` and `shortforg
 
 ## Authorization
 
-RLS permits the normal owner session to operate only on its own rows. Its verified account email must also match the database owner configuration, protecting raw API access independently of the web app. Browser policies reject OAuth client tokens (`client_id`) so a companion grant cannot become generic database/storage access. The MCP endpoint verifies the token, audience, and owner before using privileged, user-scoped helpers. Secret keys must stay server-side.
+RLS permits a normal browser session from an explicitly approved verified Google account to operate only on that account's own rows. The verified account email must also match the database allowlist, protecting raw API access independently of the web app. Browser policies reject OAuth client tokens (`client_id`) so a companion grant cannot become generic database/storage access. The MCP endpoint verifies the token, audience, and approved account before using privileged, user-scoped helpers. Secret keys must stay server-side.
 
-Before the first cloud login, configure the owner in the SQL editor. The email must match `OWNER_EMAIL`. Use `null` for `companion_resource` until the stable HTTPS origin is known:
+Before the first cloud login, configure the approved accounts in the SQL editor. The comma-separated value must match `OWNER_EMAIL`. Use `null` for `companion_resource` until the stable HTTPS origin is known:
 
 ```sql
 insert into public.shortforge_auth_config (id, owner_email, companion_resource)
-values (true, 'YOUR-OWNER-EMAIL', null)
+values (true, 'YOUR-APPROVED-EMAIL[,ANOTHER-APPROVED-EMAIL]', null)
 on conflict (id) do update
 set owner_email = excluded.owner_email,
     companion_resource = excluded.companion_resource;
 ```
 
-Replace the owner-email placeholder before execution. Database access fails closed without this row. For the companion, set `companion_resource` to the real HTTPS origin plus `/api/mcp`, use asymmetric ES256 or RS256 signing keys, and enable `public.custom_access_token_hook` in Supabase Auth Hooks. For OAuth client tokens, this adds the exact MCP resource to the audience. The hook/configuration is restricted to the authentication service and server administrators. Normal Google owner login remains a different path. [Companion setup](companion.md) explains the remaining steps.
+Replace the approved-email placeholder before execution. Database access fails closed without this row. Each approved account receives its own user-scoped workspace; accounts cannot read one another's data. For the companion, set `companion_resource` to the real HTTPS origin plus `/api/mcp`, use asymmetric ES256 or RS256 signing keys, and enable `public.custom_access_token_hook` in Supabase Auth Hooks. For OAuth client tokens, this adds the exact MCP resource to the audience. The hook/configuration is restricted to the authentication service and server administrators. Normal Google login remains a different path. [Companion setup](companion.md) explains the remaining steps.
 
 ## Files and limits
 

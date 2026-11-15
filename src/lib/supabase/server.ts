@@ -11,7 +11,7 @@ export async function getServerSupabase() {
   } catch {
     throw new HttpError(
       503,
-      "Configure Supabase and the owner account before using cloud storage.",
+      "Configure Supabase and an approved Google account before using cloud storage.",
       "NOT_CONFIGURED",
     );
   }

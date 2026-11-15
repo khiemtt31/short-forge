@@ -55,7 +55,7 @@ export function Production({
   notify: Notify;
   onOpen: (episode: Episode) => void;
 }) {
-  const { workspace, runs, cancelRun, refresh, mode } = useStudio();
+  const { workspace, runs, cancelRun, refresh } = useStudio();
   const [filter, setFilter] = useState("all");
   const [attaching, setAttaching] = useState<ProductionRun | null>(null);
   const visible = [...runs]
@@ -126,9 +126,7 @@ export function Production({
           </p>
           <span className="connection-label">
             <i />
-            {mode === "demo"
-              ? "Demo queue · no external execution"
-              : `${active.length} active run${active.length === 1 ? "" : "s"} · updates checked automatically`}
+            {`${active.length} active run${active.length === 1 ? "" : "s"} · updates checked automatically`}
           </span>
         </div>
       </section>
@@ -512,7 +510,6 @@ export function Settings({
   const {
     workspace,
     updateWorkspace,
-    mode,
     user,
     signOut,
     revision,
@@ -727,7 +724,7 @@ export function Settings({
                   <p>
                     Fill the Supabase environment variables in{" "}
                     <code>.virtual.env</code>, run the migration, and restrict
-                    Google sign-in to your owner email.
+                    Google sign-in to an approved account email.
                   </p>
                 </div>
               </li>
@@ -798,7 +795,7 @@ export function Settings({
                 Official connection guide <ArrowRight size={14} />
               </a>
             </div>
-            <CompanionConnections mode={mode} notify={notify} />
+            <CompanionConnections notify={notify} />
             <p className="field-hint">
               Availability depends on your ChatGPT account and permissions.
               Direct ChatGPT-plan-powered chat inside a hosted app has separate
@@ -881,14 +878,13 @@ export function Settings({
             </span>
             <h3>A space that’s yours.</h3>
             <p>
-              {mode === "demo"
-                ? "You’re exploring an isolated demo. Your edits stay in this browser."
-                : "Your workspace is protected by owner-only authentication and Supabase access policies."}
+              Your workspace is protected by owner-only authentication and
+              Supabase access policies.
             </p>
             <dl>
               <div>
                 <dt>Storage mode</dt>
-                <dd>{mode === "demo" ? "Local demo" : "Supabase cloud"}</dd>
+                <dd>Supabase cloud</dd>
               </div>
               <div>
                 <dt>Account</dt>
@@ -953,14 +949,12 @@ type CompanionGrant = {
   scopes: string[];
 };
 function CompanionConnections({
-  mode,
   notify,
 }: {
-  mode: "demo" | "cloud";
   notify: Notify;
 }) {
   const [grants, setGrants] = useState<CompanionGrant[]>([]);
-  const [loading, setLoading] = useState(mode === "cloud");
+  const [loading, setLoading] = useState(true);
   const [available, setAvailable] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -988,7 +982,6 @@ function CompanionConnections({
     }
   };
   useEffect(() => {
-    if (mode !== "cloud") return;
     let disposed = false;
     void fetch("/api/companion/status", {
       cache: "no-store",
@@ -1018,7 +1011,7 @@ function CompanionConnections({
     return () => {
       disposed = true;
     };
-  }, [mode]);
+  }, []);
   const revoke = async (grant: CompanionGrant) => {
     if (
       !window.confirm(
@@ -1058,42 +1051,34 @@ function CompanionConnections({
         title="Authorized companions"
         description="Manage the apps you have permitted to use this studio. Authorization does not prove an active ChatGPT or Dreamina session."
         action={
-          mode === "cloud" ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={() => {
-                void load();
-              }}
-              isDisabled={loading}
-            >
-              <RefreshCw size={14} /> Refresh
-            </Button>
-          ) : undefined
+          <Button
+            variant="ghost"
+            size="sm"
+            onPress={() => {
+              void load();
+            }}
+            isDisabled={loading}
+          >
+            <RefreshCw size={14} /> Refresh
+          </Button>
         }
       />
-      {mode === "demo" ? (
-        <p className="inline-empty">
-          Companion authorizations are available in your configured private
-          cloud workspace.
-        </p>
-      ) : (
-        <>
-          {loading && (
-            <p className="field-hint" role="status">
-              Checking authorized companions…
-            </p>
-          )}
-          {error && <ErrorMessage error={error} />}
-          {!loading && !error && !grants.length && (
-            <p className="inline-empty">
-              {available
-                ? "No companion authorizations yet. Connect Videlity from ChatGPT to get started."
-                : message ||
-                  "Enable the Supabase OAuth server before connecting a companion."}
-            </p>
-          )}
-          {grants.map((grant) => (
+      <>
+        {loading && (
+          <p className="field-hint" role="status">
+            Checking authorized companions…
+          </p>
+        )}
+        {error && <ErrorMessage error={error} />}
+        {!loading && !error && !grants.length && (
+          <p className="inline-empty">
+            {available
+              ? "No companion authorizations yet. Connect Videlity from ChatGPT to get started."
+              : message ||
+                "Enable the Supabase OAuth server before connecting a companion."}
+          </p>
+        )}
+        {grants.map((grant) => (
             <div className="companion-grant" key={grant.clientId}>
               <div>
                 <span className="eyebrow">AUTHORIZED</span>
@@ -1115,14 +1100,13 @@ function CompanionConnections({
                 {revoking === grant.clientId ? "Revoking…" : "Revoke access"}
               </Button>
             </div>
-          ))}
-          <p className="field-hint">
-            Revoking removes the OAuth grant and refresh sessions. Existing
-            access tokens can remain usable until their expiry. Signing out of
-            this studio does not revoke companion grants.
-          </p>
-        </>
-      )}
+        ))}
+        <p className="field-hint">
+          Revoking removes the OAuth grant and refresh sessions. Existing access
+          tokens can remain usable until their expiry. Signing out of this
+          studio does not revoke companion grants.
+        </p>
+      </>
     </div>
   );
 }

@@ -47,7 +47,19 @@ describe("owner authentication", () => {
       "restricted",
     );
     vi.stubEnv("OWNER_EMAIL", "");
-    expect(() => assertOwnerUser(user())).toThrow("Configure the owner");
+    expect(() => assertOwnerUser(user())).toThrow("Configure an approved");
+  });
+  it("accepts a second explicitly approved Google account without widening access", () => {
+    vi.stubEnv(
+      "OWNER_EMAIL",
+      "creator@shortforge.test, approved@shortforge.test",
+    );
+    expect(() =>
+      assertOwnerUser(user({ email: "APPROVED@SHORTFORGE.TEST" })),
+    ).not.toThrow();
+    expect(() =>
+      assertOwnerUser(user({ email: "other@shortforge.test" })),
+    ).toThrow("restricted");
   });
 
   it("requires an exact configured origin for mutations", () => {

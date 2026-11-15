@@ -26,9 +26,9 @@ Version-one episode documents now carry `format: "short" | "long_form"` and a ma
 
 Production runs and notifications are separate database records. Queueing captures an immutable production brief. A later script edit does not silently change the work already authorized in a run. Active-run uniqueness prevents duplicate execution requests for the same episode. Server-side transition rules and atomic database operations protect progress, cancellation, terminal results, and callback replay. Companion upload finalization uses a separate ledger and appends an actual stored resource to the latest workspace atomically, preserving concurrent draft changes. Its revision increment intentionally makes stale editor saves conflict.
 
-The cloud workspace uses authenticated server routes. Demo state is isolated in browser storage and never becomes a cloud-auth bypass or an automatic import into the real workspace. Polling/refresh obtains current run records independently of workspace saves.
+The cloud workspace uses authenticated server routes only. A missing configuration, signed-out browser, or rejected account receives setup/authentication state and never receives sample workspace data. Polling/refresh obtains current run records independently of workspace saves. Browser storage is not a canonical workspace source and never authorizes access.
 
-The Videlity rebrand preserves `shortforge_auth_config`, `shortforge-assets`, and historical migrations as stable persistence identifiers. Demo reads prefer `videlity:demo:v1`, falling back to `shortforge:demo:v1` only if the current key is absent. A malformed current save reports an error rather than silently replacing it with older data. The legacy key is retained; later saves use the new key.
+The Videlity rebrand preserves `shortforge_auth_config`, `shortforge-assets`, and historical migrations as stable persistence identifiers. New authenticated workspaces start empty apart from the channel name; existing cloud records are never replaced. Google Drive backup is a separate future integration requiring dedicated consent and server-side token protection.
 
 ## Trust boundaries
 

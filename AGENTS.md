@@ -6,7 +6,7 @@ Read this file and the relevant documentation before planning or editing. Preser
 
 The coordinator owns architecture, shared contracts, integration, and final evidence. Delegate bounded work to the frontend builder, backend builder, integration specialist, QA, and independent reviewer. Assign disjoint files. Keep dependent steps sequential and integrate before verification. Role definitions live in `.codex/agents/` and `docs/agents.md`.
 
-Update relevant docs, backlog status, and verification evidence with each material change. Check security boundaries in both app routes and MCP tools. No privileged key or OAuth token may enter client code, browser storage, logs, documentation, or commits. Real cloud data requires owner authentication; demo mode contains sample data only and never becomes a cloud-auth bypass.
+Update relevant docs, backlog status, and verification evidence with each material change. Check security boundaries in both app routes and MCP tools. No privileged key or OAuth token may enter client code, browser storage, logs, documentation, or commits. Real cloud data requires an explicitly approved Google account; missing setup never becomes a sample-data or cloud-auth bypass.
 
 ## Verification and completion
 

@@ -8,7 +8,9 @@ This is the maintained implementation guide for phase one. Product behavior, cod
 2. [Channel bible and assumptions](channel-bible.md)
 3. [Environment guide](environment.md) and [database setup](database.md)
 4. [Companion setup](companion.md)
-5. [GitHub and Vercel deployment](deployment.md)
+5. [CodeGraph guide](codegraph-guide.md)
+6. [CodeGraph comparison report](codegraph-report.md)
+7. [GitHub and Vercel deployment](deployment.md)
 
 ## Design and implementation
 
@@ -27,6 +29,8 @@ This is the maintained implementation guide for phase one. Product behavior, cod
 - [Testing strategy](testing.md)
 - [Acceptance evidence and manual checks](acceptance.md)
 - [Operations, backup, and recovery](operations.md)
+- [CodeGraph local code intelligence](codegraph-guide.md)
+- [CodeGraph comparison report](codegraph-report.md)
 
 ## SDLC loop
 

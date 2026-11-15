@@ -26,7 +26,11 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "env:check": "node scripts/check-env.mjs",
-    "companion:package": "node companion/build-plugin.mjs"
+    "companion:package": "node companion/build-plugin.mjs",
+    "codegraph:init": "codegraph init --yes",
+    "codegraph:status": "codegraph status",
+    "codegraph:sync": "codegraph sync",
+    "codegraph:explore": "codegraph explore"
   },
   "dependencies": {
     "@heroui/react": "^3.2.7",
@@ -44,6 +48,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@colbymchenry/codegraph": "^1.6.2",
     "@electric-sql/pglite": "^0.5.15",
     "@playwright/test": "^1.65.0",
     "@tailwindcss/turbopack": "^4",

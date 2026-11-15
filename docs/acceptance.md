@@ -1,5 +1,18 @@
 # Acceptance evidence
 
+## CodeGraph integration — 2026-11-15
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| Package and scripts | Passed | `@colbymchenry/codegraph@1.6.2` added as a dev dependency with lockfile integrity; `codegraph:init`, `codegraph:status`, `codegraph:sync`, and `codegraph:explore` scripts run from the repository root |
+| Local index | Passed | `npm run codegraph:init` indexed 81 files, 856 nodes, and 2,682 edges; `npm run codegraph:status` reported the index up to date |
+| CodeGraph query and sync | Passed | `npm run codegraph:explore -- "How does companion authentication reach the MCP route?"` returned the current cross-file flow; `npm run codegraph:sync` reported no changes |
+| Telemetry | Disabled | `npm exec -- codegraph telemetry off`; verified with `npm exec -- codegraph telemetry status`. This is a machine-local setting and is not committed |
+| OpenCode MCP wiring | Passed locally | CodeGraph installer created `opencode.jsonc`, added its marker-fenced guidance to `AGENTS.md`, and a stdio initialize/`tools/list` handshake advertised `codegraph_explore`; restart OpenCode to load the project configuration |
+| Repository verification | Passed | `npm run lint`; `npm run typecheck`; `npm run test:unit`: 160 tests in 20 files |
+| Production build | Passed with synthetic local environment shape | `NEXT_PUBLIC_SUPABASE_URL=https://project.supabase.co NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=local-publishable-key OWNER_EMAIL=owner@local.test NEXT_PUBLIC_APP_URL=http://localhost:3000 npm run build`; no real cloud credentials, migration, provider execution, deployment, or agent configuration was claimed |
+| Browser / hosted CodeGraph agent flow | Not verified | The local index and CLI were verified; supported-agent MCP wiring and a fresh agent session remain explicit user-level setup |
+
 ## Videlity adaptation — 2026-11-14
 
 Scope confirmed by the owner: rename the app to Videlity and adapt existing functionality for YouTube Shorts plus long-form videos. Pre-adaptation checkpoint: **`2082185`**. [Source diagnosis and boundaries](source-audit.md).

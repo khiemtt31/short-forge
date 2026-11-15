@@ -46,3 +46,8 @@ next-env.d.ts
 /test-results/
 /companion/dist/
 /.artifacts/
+
+# local CodeGraph source index
+/.codegraph/
+*.db-wal
+*.db-shm

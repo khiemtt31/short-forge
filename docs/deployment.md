@@ -15,6 +15,34 @@ git status --short
 
 Review staged files before committing. `.virtual.env` is safe to include with empty placeholders; `.env.local`, secret keys, `.vercel`, generated plugin archives, and browser artifacts are excluded. Keep `package-lock.json` committed. Push to your chosen GitHub repository when ready. If creating a repository manually, set `main` as the production branch.
 
+## 1.1 GitHub Actions CI/CD
+
+The CI/CD is split into focused workflows:
+
+- `.github/workflows/application-ci.yml` (`Application CI`) runs lint, Next.js type generation/typecheck, coverage, a high-severity dependency audit, a production build using synthetic non-routable cloud-shaped values, and browser acceptance.
+- `.github/workflows/database-ci.yml` (`Database CI`) uses the official pinned `supabase/setup-cli@v3` action with Supabase CLI `3.1.0`, creates an ephemeral CLI configuration, resets a clean local database with every migration, lints it for database errors, and runs the PostgreSQL migration tests.
+- `.github/workflows/production-migrations.yml` (`Production database migrations`) is manual-only. It checks successful Application CI and Database CI runs for the exact commit, then previews and applies migrations after protected-environment approval.
+
+Application CI and Database CI run on pull requests, pushes to `main`, merge queues, and manual dispatch. The production workflow does not run automatically.
+
+The production job is intentionally not enabled by ordinary pushes or pull requests. Before using it:
+
+1. In **Settings → Environments**, create an environment named exactly `production`.
+2. Require at least one trusted reviewer and restrict deployment branches to `main`.
+3. Add these values to the **production environment**, not to source files:
+
+   | Name | GitHub type | Purpose |
+   | --- | --- | --- |
+   | `SUPABASE_ACCESS_TOKEN` | Secret | Supabase personal access token for CLI management access |
+   | `SUPABASE_DB_PASSWORD` | Secret | Database password for the target Supabase project |
+   | `SUPABASE_PROJECT_REF` | Variable (or secret) | Project reference from the Supabase dashboard URL |
+
+   `SUPABASE_PROJECT_REF` is not an application credential, so an environment variable is preferred; the workflow also accepts it as a secret for compatibility. Do not substitute `SUPABASE_SECRET_KEY`: that is the server-only companion key and is not a database deployment credential.
+
+To deploy a migration, open **Actions → Production database migrations → Run workflow**, select `main`, check the required `I reviewed the migration and backup plan` confirmation, start the run, review the dry-run output, and approve the protected environment when prompted. The workflow never resets or pulls a production database. If the remote migration history does not match the committed files, stop and reconcile it deliberately before approving a push.
+
+The local database job generates `supabase/config.toml` in the runner because this repository intentionally keeps the migration SQL authoritative without committing a version-specific local CLI configuration. The generated file is not used as application configuration and is not uploaded as an artifact. Dependabot opens weekly npm and GitHub Actions update pull requests; the normal verification jobs remain the merge gate.
+
 ## 2. Prepare Supabase
 
 Apply all migrations in order and configure Google owner sign-in using [database](database.md) and [environment](environment.md). Existing installations add only the pending Videlity migration; preserve storage/table names. Prepare a separate development/preview project if previews will access real data. Do not attach untrusted fork previews to production secrets.

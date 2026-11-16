@@ -1,0 +1,114 @@
+name: Production database migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: I reviewed the migration and backup plan
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+
+concurrency:
+  group: production-migrations
+  cancel-in-progress: false
+
+jobs:
+  verification-gate:
+    name: Require successful CI for this commit
+    if: ${{ inputs.confirm == true && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require successful Application CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          if ! gh run list \
+            --repo "$REPOSITORY" \
+            --workflow application-ci.yml \
+            --commit "$SHA" \
+            --limit 20 \
+            --json conclusion \
+            --jq 'any(.[]; .conclusion == "success")' | grep -qx true; then
+            echo "::error::Application CI has not passed for $SHA."
+            exit 1
+          fi
+      - name: Require successful Database CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          if ! gh run list \
+            --repo "$REPOSITORY" \
+            --workflow database-ci.yml \
+            --commit "$SHA" \
+            --limit 20 \
+            --json conclusion \
+            --jq 'any(.[]; .conclusion == "success")' | grep -qx true; then
+            echo "::error::Database CI has not passed for $SHA."
+            exit 1
+          fi
+
+  migrate:
+    name: Apply Supabase migrations (production)
+    needs: verification-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Check protected migration configuration
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          test -n "$SUPABASE_ACCESS_TOKEN" || {
+            echo "::error::Configure SUPABASE_ACCESS_TOKEN in the protected production environment."
+            exit 1
+          }
+          test -n "$SUPABASE_DB_PASSWORD" || {
+            echo "::error::Configure SUPABASE_DB_PASSWORD in the protected production environment."
+            exit 1
+          }
+          test -n "$SUPABASE_PROJECT_REF" || {
+            echo "::error::Configure SUPABASE_PROJECT_REF as a production environment variable or secret."
+            exit 1
+          }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .nvmrc
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
+        with:
+          version: 3.1.0
+      - name: Create local Supabase CLI configuration
+        run: |
+          if [ ! -f supabase/config.toml ]; then
+            supabase init
+          fi
+      - name: Link the protected production project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || secrets.SUPABASE_PROJECT_REF }}
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
+      - name: Show pending production migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push --dry-run
+      - name: Apply production migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push --yes

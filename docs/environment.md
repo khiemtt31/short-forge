@@ -37,6 +37,16 @@ Set variables in Vercel Project Settings → Environment Variables. Use separate
 
 No configuration file silently marks a provider connected. Missing settings produce setup/authorization states. A cloud error must not fall back to sample data or browser persistence and appear saved.
 
+## GitHub Actions migration credentials
+
+Application variables and migration credentials have separate boundaries. The CI build uses synthetic values and has no Supabase access. The protected production environment for the migration workflow requires:
+
+- `SUPABASE_ACCESS_TOKEN` — a Supabase personal access token, stored as a GitHub secret.
+- `SUPABASE_DB_PASSWORD` — the target project's database password, stored as a GitHub secret.
+- `SUPABASE_PROJECT_REF` — the project reference from the Supabase dashboard URL, preferably a GitHub environment variable.
+
+These values are used only by the manually approved migration job. Do not put them in `.virtual.env`, `NEXT_PUBLIC_*` variables, browser storage, logs, or commits. `SUPABASE_SECRET_KEY` is a different server-only application credential and must not be used in place of `SUPABASE_DB_PASSWORD`.
+
 ## Build-time validation
 
 `predev` and `prebuild` run the environment guard in development and production mode respectively. The guard uses Next.js environment-file precedence and variable expansion, including `.env.production.local` and `.env.production`, before browser assets compile. A misplaced privileged public key fails the build without printing its value. Production builds always require cloud configuration; development can show the sign-in/setup boundary without opening workspace data. Shape validation does not prove provider access.

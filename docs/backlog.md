@@ -13,7 +13,7 @@ This is the living phase-one delivery ledger. Status meanings: **Implementing** 
 | SF-07 | Production readiness, snapshot, queue/cancel and atomic results   | Backend                     | P09/P10; concurrency/replay/cancellation tests          | Local verified |
 | SF-08 | Native OAuth consent, authenticated MCP, companion source/package | Integration                 | P08/P10; protocol/auth tests + real consent             | Local verified |
 | SF-09 | Notification inbox and foreground progress refresh                | Frontend / Coordinator      | P10; reported completion/read state                     | Local verified |
-| SF-10 | SDLC docs, role definitions, env template and GitHub CI           | Documentation / Coordinator | P12; consistency and clean CI                           | Local verified |
+| SF-10 | SDLC docs, role definitions, env template and GitHub CI/CD         | Documentation / Coordinator | P12; consistency and hosted workflow                   | Verification |
 | SF-11 | Independent review, browser QA, regression fixes                  | QA / Reviewer               | All P01–P12; acceptance ledger                          | Local verified |
 | SF-12 | Owner configures Supabase/Google, GitHub and Vercel               | Owner with runbook          | Public and credentialed checks                          | External setup |
 | SF-13 | Owner links ChatGPT companion and executes real Dreamina handoff  | Owner / Integration         | Live run with accessible result and notification        | External setup |

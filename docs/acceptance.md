@@ -1,5 +1,28 @@
 # Acceptance evidence
 
+## CI/CD pipeline — 2026-11-15
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| Workflow design | Implemented locally | `application-ci.yml`, `database-ci.yml`, and `production-migrations.yml` split application, database, and protected deployment responsibilities; application/browser/database verification uses synthetic or local-only values |
+| Supabase migration deployment boundary | Implemented locally | Production targets the `production` environment for required reviewer approval, then uses `supabase link --project-ref`, a dry run, and `supabase db push --yes`; credentials are referenced only as GitHub secrets/environment variables |
+| Dependency update automation | Implemented locally | `.github/dependabot.yml` schedules weekly npm and GitHub Actions update pull requests |
+| Local application verification | Passed | `npm run lint`; `npm run typecheck`; `npm run test:coverage` (154 tests, 76.26% statements); `npm audit --audit-level=high` (0 vulnerabilities); synthetic production build; production browser gate (4/4 Chromium tests); targeted migration tests (18/18) |
+| Supabase CLI/Docker workflow execution | Not verified | The CLI job is defined but was not run from this workstation; the targeted PGlite migration tests passed separately |
+| YAML / hosted execution | Not verified | Workflow syntax was reviewed locally; no GitHub-hosted run has been observed yet |
+| Live Supabase migration | Pending owner setup | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD`, and the protected `production` environment must be configured before the manual job can run; no live migration was claimed |
+
+## Deployment and hosted Actions check — 2026-11-17
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| Latest hosted `main` CI | Failed | Run [43672559512](https://github.com/khiemtt31/short-forge/actions/runs/43672559512), commit `8cf2d77476e2a246e4a4efca8d13ff4457332f78`: both jobs passed lint, typecheck, and the 154-test suite, then failed at `npm run build` because the committed workflow supplied none of the required synthetic cloud-shaped environment values |
+| Local workflow correction | Passed locally; hosted rerun pending | The uncommitted replacement application workflow supplies synthetic non-routable values. Lint with zero warnings, typecheck, coverage (154/154), dependency audit (0 high-or-higher vulnerabilities), production build with the CI fixture, and browser acceptance (4/4 Chromium tests) passed on this workstation |
+| Active GitHub Actions | None observed | No queued, in-progress, or waiting workflow runs were returned during this check |
+| Hosted workflow changes | Not deployed to GitHub | Workflow replacement and documentation changes remain uncommitted; GitHub currently lists the old `CI` workflow, so the local correction has not run on a hosted runner |
+| Public application deployment | Not verified / not observed | The repository has no GitHub deployment records or configured `production` environment; no Vercel CLI is available locally. No production URL or deployed commit could be confirmed |
+| Branch protection | Not configured | GitHub returned “Branch not protected” for `main`; configure required CI checks before relying on the pipeline as a merge gate |
+
 ## Authenticated-only workspace — 2026-11-15
 
 | Check | Result | Evidence / scope |

@@ -218,11 +218,14 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await new Promise<void>((resolve) => {
-    server?.close(() => resolve());
-  });
-  await rm(rootDir, { recursive: true, force: true });
-  await rm(outsideDir, { recursive: true, force: true });
+  const activeServer = server as Server | undefined;
+  if (activeServer) {
+    await new Promise<void>((resolve) => {
+      activeServer.close(() => resolve());
+    });
+  }
+  if (rootDir) await rm(rootDir, { recursive: true, force: true });
+  if (outsideDir) await rm(outsideDir, { recursive: true, force: true });
 });
 
 describe("Local Companion Daemon security, jail, and media workflows", () => {

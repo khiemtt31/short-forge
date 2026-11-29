@@ -7,6 +7,7 @@ type ServerEnv = PublicEnv & {
   ownerEmail: string;
   ownerEmails: string[];
   secretKey: string | undefined;
+  geminiApiKey: string | undefined;
 };
 
 function isPlaceholder(value: string | undefined): boolean {
@@ -96,10 +97,12 @@ export function requireServerEnv(): ServerEnv {
   )
     throw new Error("Videlity cloud configuration is incomplete.");
   const candidate = process.env.SUPABASE_SECRET_KEY;
+  const geminiCandidate = process.env.GEMINI_API_KEY;
   return {
     ...publicEnv,
     ownerEmail: ownerEmails[0],
     ownerEmails,
     secretKey: isPlaceholder(candidate) ? undefined : candidate,
+    geminiApiKey: isPlaceholder(geminiCandidate) ? undefined : geminiCandidate,
   };
 }

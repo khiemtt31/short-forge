@@ -2,11 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import { PostgrestError, type SupabaseClient } from "@supabase/supabase-js";
 import {
   checkDatabaseError,
+  claimAssetDeletion,
+  completeRun,
   createRun,
   listNotifications,
   listRuns,
+  releaseAssetDeletion,
+  saveWorkspace,
 } from "./repository";
 import { MAX_PRODUCTION_BRIEF_LENGTH } from "@/lib/domain";
+import { createWorkspace } from "@/lib/seed";
 
 function mockClient(recent: unknown[], outstanding: unknown[]) {
   let index = 0;
@@ -109,21 +114,112 @@ describe("production history retrieval and error recovery", () => {
     expect(notes.map((note) => note.id)).toEqual([recent.id, old.id]);
   });
   it.each([
-    ["WORKSPACE_CONFLICT", 409],
-    ["RUN_TERMINAL", 409],
-    ["INVALID_PROGRESS", 409],
-    ["RUN_NOT_FOUND", 404],
+    ["WORKSPACE_CONFLICT", "P0001", 409, "WORKSPACE_CONFLICT"],
+    ["RUN_TERMINAL", "P0001", 409, "RUN_TERMINAL"],
+    ["INVALID_PROGRESS", "P0001", 409, "INVALID_PROGRESS"],
+    ["RUN_NOT_FOUND", "P0001", 404, "NOT_FOUND"],
+    ["ASSET_REFERENCED", "P0001", 409, "ASSET_REFERENCED"],
+    ["INVALID_RESULT_RESOURCE", "22023", 400, "INVALID_RESULT_RESOURCE"],
   ])(
-    "maps %s to an actionable error rather than a generic success",
-    (message, status) => {
+    "maps %s (%s) to an actionable HTTP %s error",
+    (message, code, status, expectedCode) => {
       try {
         checkDatabaseError(
-          new PostgrestError({ code: "P0001", message, hint: "", details: "" }),
+          new PostgrestError({ code, message, hint: "", details: "" }),
         );
         throw new Error("Expected a failure");
       } catch (error) {
-        expect(error).toMatchObject({ status });
+        expect(error).toMatchObject({ status, code: expectedCode });
       }
     },
   );
+  it("claims and releases owner storage deletion paths while rejecting foreign paths", async () => {
+    const validPath = `${ownerId}/60000000-0000-4000-8000-000000000001/clip.mp4`;
+    const foreignPath =
+      "50000000-0000-4000-8000-000000000002/60000000-0000-4000-8000-000000000001/clip.mp4";
+    const rpc = vi.fn<
+      (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => Promise<{ data: unknown; error: PostgrestError | null }>
+    >(async () => ({ data: null, error: null }));
+    const client = { rpc } as unknown as SupabaseClient;
+
+    await expect(
+      claimAssetDeletion(client, ownerId, foreignPath),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      releaseAssetDeletion(client, ownerId, foreignPath),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(rpc).not.toHaveBeenCalled();
+
+    await claimAssetDeletion(client, ownerId, validPath);
+    expect(rpc).toHaveBeenCalledWith("claim_asset_deletion", {
+      p_user_id: ownerId,
+      p_path: validPath,
+    });
+
+    await releaseAssetDeletion(client, ownerId, validPath);
+    expect(rpc).toHaveBeenCalledWith("release_asset_deletion", {
+      p_user_id: ownerId,
+      p_path: validPath,
+    });
+
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: new PostgrestError({
+        code: "P0001",
+        message: "ASSET_REFERENCED",
+        hint: "",
+        details: "",
+      }),
+    });
+    await expect(
+      claimAssetDeletion(client, ownerId, validPath),
+    ).rejects.toMatchObject({ status: 409, code: "ASSET_REFERENCED" });
+  });
+  it("surfaces SQL ASSET_REFERENCED on saveWorkspace and INVALID_RESULT_RESOURCE on completeRun", async () => {
+    const rpc = vi.fn<
+      (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => Promise<{ data: unknown; error: PostgrestError | null }>
+    >(async () => ({
+      data: null,
+      error: new PostgrestError({
+        code: "P0001",
+        message: "ASSET_REFERENCED",
+        hint: "",
+        details: "",
+      }),
+    }));
+    const client = { rpc } as unknown as SupabaseClient;
+
+    await expect(
+      saveWorkspace(client, ownerId, createWorkspace(), 0),
+    ).rejects.toMatchObject({ status: 409, code: "ASSET_REFERENCED" });
+
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: new PostgrestError({
+        code: "22023",
+        message: "INVALID_RESULT_RESOURCE",
+        hint: "",
+        details: "",
+      }),
+    });
+    await expect(
+      completeRun(client, ownerId, "60000000-0000-4000-8000-000000000001", {
+        summary: "Ready",
+        outputs: [
+          {
+            label: "Final",
+            kind: "video",
+            url: "https://media.example.org/final.mp4",
+          },
+        ],
+        notes: "",
+      }),
+    ).rejects.toMatchObject({ status: 400, code: "INVALID_RESULT_RESOURCE" });
+  });
 });

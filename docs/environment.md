@@ -16,8 +16,9 @@ The shape check never prints values. Use `npm run env:check -- --require-cloud` 
 | `OWNER_EMAIL`                          | Approved-account authorization | One or more verified Google emails, comma-separated                    | Server only                              |
 | `NEXT_PUBLIC_APP_URL`                  | Auth redirects and deployment | `http://localhost:3000` locally; stable HTTPS origin after deployment | Public origin                            |
 | `SUPABASE_SECRET_KEY`                  | Companion server operations   | Supabase API Keys → Secret key                                        | Server only; privileged                  |
+| `GEMINI_API_KEY`                       | Optional Phase 2 Veo API      | Google AI Studio / Gemini API (leave blank to use Flow/Veo browser handoff without API billing) | Server only; optional                    |
 
-Use the publishable key in the public variable and the secret key only in the server variable. The checker rejects an explicit `sb_secret_` key or a legacy JWT identifying itself as `service_role` in the public field. A secret accidentally exposed through a `NEXT_PUBLIC_` variable must be rotated, not merely renamed. This project does not need `OPENAI_API_KEY`, ChatGPT passwords/cookies, or Dreamina cookies. Google OAuth client credentials are configured inside Supabase's Google provider settings.
+Use the publishable key in the public variable and the secret key only in the server variable. The checker rejects an explicit `sb_secret_` key or a legacy JWT identifying itself as `service_role` in the public field. A secret accidentally exposed through a `NEXT_PUBLIC_` variable must be rotated, not merely renamed. This project does not need `OPENAI_API_KEY`, ChatGPT passwords/cookies, or Dreamina cookies. Google OAuth client credentials are configured inside Supabase's Google provider settings. For the optional Local Companion Daemon (`npm run daemon`), set `VIDELITY_APP_URL` or pass `--app-url=<origin>` alongside loopback defaults.
 
 ## Cloud prerequisites
 
@@ -45,7 +46,7 @@ Application variables and migration credentials have separate boundaries. The CI
 - `SUPABASE_DB_PASSWORD` — the target project's database password, stored as a GitHub secret.
 - `SUPABASE_PROJECT_REF` — the project reference from the Supabase dashboard URL, preferably a GitHub environment variable.
 
-These values are used only by the manually approved migration job. Do not put them in `.virtual.env`, `NEXT_PUBLIC_*` variables, browser storage, logs, or commits. `SUPABASE_SECRET_KEY` is a different server-only application credential and must not be used in place of `SUPABASE_DB_PASSWORD`.
+These values are used only by the manually approved migration job. On GitHub (`khiemtt31/short-forge`), the `production` environment currently defines `SUPABASE_PROJECT_REF` (`mrvlgbzsfzecgjmmldfi`), while `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` still must be added by the owner as environment secrets (required environment reviewer rules return HTTP 422 on GitHub Free for private repositories). Do not put them in `.virtual.env`, `NEXT_PUBLIC_*` variables, browser storage, logs, or commits. `SUPABASE_SECRET_KEY` is a different server-only application credential and must not be used in place of `SUPABASE_DB_PASSWORD`.
 
 ## Build-time validation
 

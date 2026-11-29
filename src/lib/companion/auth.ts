@@ -9,9 +9,11 @@ import {
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import {
   bearerToken,
+  CompanionClaimError,
   companionResource,
   oauthChallenge,
   validateCompanionClaims,
+  type CompanionChallengeError,
 } from "./policy";
 
 export type CompanionIdentity = {
@@ -26,6 +28,7 @@ export class CompanionAuthError extends Error {
   constructor(
     public status: number,
     message: string,
+    public challengeError?: CompanionChallengeError,
   ) {
     super(message);
   }
@@ -84,10 +87,21 @@ export async function authenticateCompanion(
       issuer: `${env.supabaseUrl.replace(/\/$/, "")}/auth/v1`,
       resource: companionResource(env.appUrl),
     });
-  } catch {
+  } catch (claimError) {
+    if (
+      claimError instanceof CompanionClaimError &&
+      claimError.code === "insufficient_scope"
+    ) {
+      throw new CompanionAuthError(
+        403,
+        "Authorize the email scope to connect the Videlity companion.",
+        "insufficient_scope",
+      );
+    }
     throw new CompanionAuthError(
       401,
       "The token is not an active Videlity Companion grant. Check the OAuth audience hook and reconnect.",
+      "invalid_token",
     );
   }
   // OAuth clients use UserInfo. Supabase deliberately rejects these tokens on
@@ -105,6 +119,35 @@ export async function authenticateCompanion(
     throw new CompanionAuthError(
       401,
       "The connected account is no longer available. Reconnect it.",
+      "invalid_token",
+    );
+  let rawUserInfo: unknown;
+  try {
+    rawUserInfo = await userInfoResponse.json();
+  } catch {
+    throw new CompanionAuthError(
+      401,
+      "The connected account is no longer available. Reconnect it.",
+      "invalid_token",
+    );
+  }
+  const baseUserInfo = z
+    .object({
+      sub: z.string(),
+      email: z.string().nullish(),
+    })
+    .safeParse(rawUserInfo);
+  if (!baseUserInfo.success || baseUserInfo.data.sub !== validated.userId)
+    throw new CompanionAuthError(
+      401,
+      "Authorize the email scope with a verified approved Videlity account.",
+      "invalid_token",
+    );
+  if (!baseUserInfo.data.email)
+    throw new CompanionAuthError(
+      403,
+      "Authorize the email scope to connect the Videlity companion.",
+      "insufficient_scope",
     );
   const account = z
     .object({
@@ -113,11 +156,12 @@ export async function authenticateCompanion(
       email_verified: z.literal(true),
       name: z.string().optional(),
     })
-    .safeParse(await userInfoResponse.json());
-  if (!account.success || account.data.sub !== validated.userId)
+    .safeParse(rawUserInfo);
+  if (!account.success)
     throw new CompanionAuthError(
       401,
       "Authorize the email scope with a verified approved Videlity account.",
+      "invalid_token",
     );
   let ownerEmail: string;
   let ownerEmails: string[];
@@ -197,14 +241,20 @@ export function companionAuthResponse(
     error instanceof CompanionAuthError
       ? error.message
       : "The companion could not verify its connection. Check the server configuration.";
+  const challengeError =
+    error instanceof CompanionAuthError && error.challengeError
+      ? error.challengeError
+      : status === 401
+        ? "invalid_token"
+        : undefined;
   return Response.json(
     { error: message },
     {
       status,
       headers: {
         "Cache-Control": "no-store",
-        ...(status === 401
-          ? { "WWW-Authenticate": oauthChallenge(appUrl, "invalid_token") }
+        ...(challengeError && (status === 401 || status === 403)
+          ? { "WWW-Authenticate": oauthChallenge(appUrl, challengeError) }
           : {}),
       },
     },

@@ -5,6 +5,19 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
 const root = dirname(fileURLToPath(import.meta.url));
+
+function isTrustedHttpsUrl(value) {
+  if (typeof value !== "string" || !value) return false;
+  try {
+    const parsed = new URL(value);
+    return (
+      parsed.protocol === "https:" && !parsed.username && !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Build only after discovery succeeds; injectable boundaries keep packaging tests offline. */
 export async function buildPlugin(
   appUrl,
@@ -75,6 +88,44 @@ export async function buildPlugin(
     throw new Error(
       "The deployed OAuth metadata did not provide a trusted Supabase issuer.",
     );
+  const authServerCandidates = [
+    new URL(
+      `${storageIssuer.origin}/auth/v1/.well-known/oauth-authorization-server`,
+    ),
+    new URL(
+      `${storageIssuer.origin}/.well-known/oauth-authorization-server/auth/v1`,
+    ),
+  ];
+  let authServerResponse = null;
+  for (const candidate of authServerCandidates) {
+    const attempt = await fetchImpl(candidate, {
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
+    });
+    if (attempt.ok) {
+      authServerResponse = attempt;
+      break;
+    }
+  }
+  if (!authServerResponse) {
+    throw new Error(
+      "OAuth authorization-server discovery metadata is unreachable; verify Supabase OAuth 2.1 server configuration first.",
+    );
+  }
+  const authMetadata = await authServerResponse.json();
+  if (
+    typeof authMetadata?.issuer !== "string" ||
+    authMetadata.issuer.replace(/\/$/, "") !==
+      `${storageIssuer.origin}/auth/v1` ||
+    !isTrustedHttpsUrl(authMetadata.authorization_endpoint) ||
+    !isTrustedHttpsUrl(authMetadata.token_endpoint) ||
+    (authMetadata.registration_endpoint !== undefined &&
+      !isTrustedHttpsUrl(authMetadata.registration_endpoint))
+  ) {
+    throw new Error(
+      "The authorization server returned incomplete or mismatched OAuth discovery metadata.",
+    );
+  }
   const outputRoot = join(sourceRoot, "dist");
   const pluginDir = join(outputRoot, manifest.name);
   await rm(pluginDir, { recursive: true, force: true });

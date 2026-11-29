@@ -9,7 +9,20 @@ export interface CompanionClaims {
   sub?: unknown;
   client_id?: unknown;
   exp?: unknown;
+  scope?: unknown;
   [key: string]: unknown;
+}
+
+export type CompanionChallengeError = "invalid_token" | "insufficient_scope";
+
+export class CompanionClaimError extends Error {
+  constructor(
+    message: string,
+    public readonly code: CompanionChallengeError = "invalid_token",
+  ) {
+    super(message);
+    this.name = "CompanionClaimError";
+  }
 }
 
 export function companionResource(appUrl: string): string {
@@ -29,7 +42,7 @@ export function protectedResourceMetadata(appUrl: string, supabaseUrl: string) {
 
 export function oauthChallenge(
   appUrl: string,
-  error?: "invalid_token" | "insufficient_scope",
+  error?: CompanionChallengeError,
 ): string {
   const metadata = new URL(
     "/.well-known/oauth-protected-resource/api/mcp",
@@ -45,25 +58,50 @@ export function validateCompanionClaims(
 ): { userId: string; clientId: string } {
   const now = options.nowSeconds ?? Math.floor(Date.now() / 1000);
   if (claims.iss !== options.issuer)
-    throw new Error("Unexpected token issuer.");
+    throw new CompanionClaimError("Unexpected token issuer.", "invalid_token");
   const audience = typeof claims.aud === "string" ? [claims.aud] : claims.aud;
   if (!Array.isArray(audience) || !audience.includes(options.resource)) {
-    throw new Error(
+    throw new CompanionClaimError(
       "This token was not issued for the Videlity Companion resource.",
+      "invalid_token",
     );
   }
   if (typeof claims.exp !== "number" || claims.exp <= now)
-    throw new Error("The companion authorization has expired.");
+    throw new CompanionClaimError(
+      "The companion authorization has expired.",
+      "invalid_token",
+    );
   if (typeof claims.sub !== "string" || !claims.sub)
-    throw new Error("The token has no account identity.");
+    throw new CompanionClaimError(
+      "The token has no account identity.",
+      "invalid_token",
+    );
   if (typeof claims.client_id !== "string" || !claims.client_id) {
-    throw new Error("Use an OAuth client grant to connect the companion.");
+    throw new CompanionClaimError(
+      "Use an OAuth client grant to connect the companion.",
+      "invalid_token",
+    );
   }
-  if (
-    typeof claims.scope === "string" &&
-    !claims.scope.split(/\s+/).includes("email")
-  )
-    throw new Error("The email scope is required.");
+  if (claims.scope !== undefined) {
+    const scopes =
+      typeof claims.scope === "string"
+        ? claims.scope.split(/\s+/).filter(Boolean)
+        : Array.isArray(claims.scope)
+          ? claims.scope.filter(
+              (value): value is string => typeof value === "string",
+            )
+          : null;
+    if (!scopes)
+      throw new CompanionClaimError(
+        "The companion token scope claim is invalid.",
+        "invalid_token",
+      );
+    if (!scopes.includes("email"))
+      throw new CompanionClaimError(
+        "The email scope is required.",
+        "insufficient_scope",
+      );
+  }
   return { userId: claims.sub, clientId: claims.client_id };
 }
 

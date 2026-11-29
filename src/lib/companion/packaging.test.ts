@@ -11,6 +11,13 @@ const companionRoot = fileURLToPath(
 const origin = "https://videlity.example.org";
 const endpoint = `${origin}/api/mcp`;
 const issuer = "https://project.supabase.co/auth/v1";
+const authServerMetadata = {
+  issuer,
+  authorization_endpoint: `${issuer}/oauth/authorize`,
+  token_endpoint: `${issuer}/oauth/token`,
+  registration_endpoint: `${issuer}/oauth/register`,
+  scopes_supported: ["openid", "email", "profile"],
+};
 let sourceRoot: string;
 
 beforeEach(async () => {
@@ -27,12 +34,19 @@ afterEach(async () => {
 
 describe("Videlity companion packaging", () => {
   it("packages the renamed skill and uploader while preserving OAuth and stored bucket identities", async () => {
-    const fetchImpl = vi.fn(async () =>
-      Response.json({
-        resource: endpoint,
-        authorization_servers: [issuer],
-      }),
-    );
+    const fetchImpl = vi.fn(async (url: URL | RequestInfo) => {
+      const target = url instanceof Request ? url.url : url.toString();
+      if (target === `${origin}/.well-known/oauth-protected-resource/api/mcp`) {
+        return Response.json({
+          resource: endpoint,
+          authorization_servers: [issuer],
+        });
+      }
+      if (target === `${issuer}/.well-known/oauth-authorization-server`) {
+        return Response.json(authServerMetadata);
+      }
+      return new Response(null, { status: 404 });
+    });
     const built = await buildPlugin(origin, { sourceRoot, fetchImpl });
     const pluginDir = join(sourceRoot, "dist", "videlity-companion");
     const manifest = JSON.parse(
@@ -52,6 +66,10 @@ describe("Videlity companion packaging", () => {
     expect((await stat(built.archive)).size).toBeGreaterThan(0);
     expect(fetchImpl).toHaveBeenCalledWith(
       new URL(`${origin}/.well-known/oauth-protected-resource/api/mcp`),
+      expect.objectContaining({ redirect: "error" }),
+    );
+    expect(fetchImpl).toHaveBeenCalledWith(
+      new URL(`${issuer}/.well-known/oauth-authorization-server`),
       expect.objectContaining({ redirect: "error" }),
     );
     expect(manifest.name).toBe("videlity-companion");
@@ -85,6 +103,8 @@ describe("Videlity companion packaging", () => {
     ).toEqual({ storageOrigin: "https://project.supabase.co" });
     expect(skill).toContain("name: videlity-production");
     expect(skill).toContain("YouTube Short or long-form video");
+    expect(skill).toContain("aiScenes");
+    expect(skill).toContain("dreamina");
     expect(skill).toContain(
       "${PLUGIN_ROOT}/skills/videlity-production/scripts/upload-result.mjs",
     );
@@ -128,4 +148,52 @@ describe("Videlity companion packaging", () => {
       await expect(access(join(sourceRoot, "dist"))).rejects.toThrow();
     },
   );
+
+  it("supports RFC 8414 path-insertion fallback and rejects invalid authorization-server metadata", async () => {
+    const fallbackFetch = vi.fn(async (url: URL | RequestInfo) => {
+      const target = url instanceof Request ? url.url : url.toString();
+      if (target === `${origin}/.well-known/oauth-protected-resource/api/mcp`) {
+        return Response.json({
+          resource: endpoint,
+          authorization_servers: [issuer],
+        });
+      }
+      if (
+        target ===
+        "https://project.supabase.co/.well-known/oauth-authorization-server/auth/v1"
+      ) {
+        return Response.json(authServerMetadata);
+      }
+      return new Response(null, { status: 404 });
+    });
+    const built = await buildPlugin(origin, {
+      sourceRoot,
+      fetchImpl: fallbackFetch,
+    });
+    expect((await stat(built.archive)).size).toBeGreaterThan(0);
+
+    for (const badAuthMetadata of [
+      { ...authServerMetadata, issuer: "https://other.supabase.co/auth/v1" },
+      { ...authServerMetadata, authorization_endpoint: "http://insecure.test" },
+      { ...authServerMetadata, token_endpoint: "" },
+    ]) {
+      await expect(
+        buildPlugin(origin, {
+          sourceRoot,
+          fetchImpl: async (url: URL | RequestInfo) => {
+            const target = url instanceof Request ? url.url : url.toString();
+            if (
+              target === `${origin}/.well-known/oauth-protected-resource/api/mcp`
+            ) {
+              return Response.json({
+                resource: endpoint,
+                authorization_servers: [issuer],
+              });
+            }
+            return Response.json(badAuthMetadata);
+          },
+        }),
+      ).rejects.toThrow();
+    }
+  });
 });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getPublicEnv, isPrivilegedPublicKey } from "./env";
+import { getPublicEnv, isPrivilegedPublicKey, requireServerEnv } from "./env";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -32,5 +32,21 @@ describe("environment safety", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://shortforge.test");
     expect(getPublicEnv()?.appUrl).toBe("https://shortforge.test");
+  });
+
+  it("keeps optional GEMINI_API_KEY server-only and ignores placeholders", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
+    vi.stubEnv(
+      "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "sb_publishable_valid_test",
+    );
+    vi.stubEnv("OWNER_EMAIL", "owner@videlity.test");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://videlity.test");
+    vi.stubEnv("GEMINI_API_KEY", "your-gemini-key");
+    expect(requireServerEnv().geminiApiKey).toBeUndefined();
+    expect("geminiApiKey" in (getPublicEnv() || {})).toBe(false);
+    vi.stubEnv("GEMINI_API_KEY", "test-server-only-key-value");
+    expect(requireServerEnv().geminiApiKey).toBe("test-server-only-key-value");
+    expect("geminiApiKey" in (getPublicEnv() || {})).toBe(false);
   });
 });

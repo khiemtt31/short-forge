@@ -105,6 +105,7 @@ export function Dialog({
   onClose,
   children,
   wide = false,
+  size,
   busy = false,
 }: {
   title: string;
@@ -112,10 +113,12 @@ export function Dialog({
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  size?: "default" | "wide" | "xl";
   busy?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const resolvedSize = size ?? (wide ? "wide" : "default");
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
@@ -125,7 +128,7 @@ export function Dialog({
   }, []);
   return (
     <dialog
-      className={`sf-dialog ${wide ? "sf-dialog-wide" : ""}`}
+      className={`sf-dialog ${resolvedSize === "xl" ? "sf-dialog-xl" : resolvedSize === "wide" ? "sf-dialog-wide" : ""}`}
       ref={ref}
       aria-labelledby={titleId}
       onCancel={(event) => {
@@ -209,6 +212,18 @@ export function formatDuration(seconds: number) {
     ? `${hours}:${String(minutes).padStart(2, "0")}:${tail}`
     : `${minutes}:${tail}`;
 }
+export function formatMs(ms: number) {
+  if (!Number.isFinite(ms) || ms < 0) return "—";
+  return formatDuration(ms / 1000);
+}
+export function formatBytes(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024)
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
 export function Status({ value }: { value: string }) {
   return (
     <span className={`status status-${value}`}>
@@ -242,15 +257,26 @@ export function errorText(error: unknown) {
     ? error.message
     : "Something went wrong. Please try again.";
 }
-export function downloadJson(value: unknown, filename: string) {
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }),
-  );
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+export function downloadJson(value: unknown, filename: string) {
+  downloadBlob(
+    new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }),
+    filename,
+  );
+}
+export function downloadText(
+  content: string,
+  filename: string,
+  mimeType = "text/plain;charset=utf-8",
+) {
+  downloadBlob(new Blob([content], { type: mimeType }), filename);
 }
 export async function copyText(value: string, notify: Notify) {
   try {

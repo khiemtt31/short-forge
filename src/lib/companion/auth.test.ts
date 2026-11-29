@@ -119,18 +119,32 @@ describe("companion authentication", () => {
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
-  it("denies UserInfo without the required email scope or verified email", async () => {
+  it("rejects JWT scope claims lacking email with 403 insufficient_scope before calling UserInfo", async () => {
+    mocks.getClaims.mockResolvedValue({
+      data: { claims: { ...claims, scope: "openid profile" } },
+      error: null,
+    });
+    await expect(authenticateCompanion(request())).rejects.toMatchObject({
+      status: 403,
+      challengeError: "insufficient_scope",
+    });
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("denies UserInfo without email with 403 insufficient_scope while keeping unverified email as 401", async () => {
     mocks.fetch.mockImplementation(async () =>
       Response.json({ sub: claims.sub }),
     );
     await expect(authenticateCompanion(request())).rejects.toMatchObject({
-      status: 401,
+      status: 403,
+      challengeError: "insufficient_scope",
     });
     mocks.fetch.mockImplementation(async () =>
       Response.json({ ...userInfo, email_verified: false }),
     );
     await expect(authenticateCompanion(request())).rejects.toMatchObject({
       status: 401,
+      challengeError: "invalid_token",
     });
   });
 
@@ -193,7 +207,33 @@ describe("companion authentication", () => {
     expect(response.headers.get("www-authenticate")).toContain(
       "/.well-known/oauth-protected-resource/api/mcp",
     );
+    expect(response.headers.get("www-authenticate")).toContain(
+      'error="invalid_token"',
+    );
     expect(await response.text()).not.toContain("verified-token");
+
+    const insufficientScope = companionAuthResponse(
+      new CompanionAuthError(
+        403,
+        "Authorize the email scope.",
+        "insufficient_scope",
+      ),
+      env.appUrl,
+    );
+    expect(insufficientScope.status).toBe(403);
+    expect(insufficientScope.headers.get("www-authenticate")).toContain(
+      "/.well-known/oauth-protected-resource/api/mcp",
+    );
+    expect(insufficientScope.headers.get("www-authenticate")).toContain(
+      'error="insufficient_scope"',
+    );
+
+    const ownerDenied = companionAuthResponse(
+      new CompanionAuthError(403, "Restricted to approved accounts."),
+      env.appUrl,
+    );
+    expect(ownerDenied.status).toBe(403);
+    expect(ownerDenied.headers.get("www-authenticate")).toBeNull();
   });
 
   it("fails closed when the live database owner or audience mapping is removed or changed", async () => {

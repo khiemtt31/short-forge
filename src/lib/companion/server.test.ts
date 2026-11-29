@@ -126,16 +126,39 @@ describe("authenticated companion tool contract", () => {
         "get_production_brief",
         "save_episode_draft",
         "complete_production",
+        "fail_production",
+        "prepare_result_upload",
+        "report_production_progress",
+        "discard_result_upload",
       ]),
     );
-    expect(
-      listed.tools.find((tool) => tool.name === "get_profile")?.annotations
-        ?.readOnlyHint,
-    ).toBe(true);
-    expect(
-      listed.tools.find((tool) => tool.name === "save_episode_draft")
-        ?.annotations?.readOnlyHint,
-    ).toBe(false);
+    const byName = new Map(listed.tools.map((tool) => [tool.name, tool]));
+    expect(byName.get("get_profile")?.annotations).toMatchObject({
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+    });
+    for (const destructiveTool of [
+      "save_episode_draft",
+      "complete_production",
+      "fail_production",
+      "discard_result_upload",
+    ]) {
+      expect(byName.get(destructiveTool)?.annotations).toMatchObject({
+        readOnlyHint: false,
+        destructiveHint: true,
+      });
+    }
+    for (const nonDestructiveWrite of [
+      "prepare_result_upload",
+      "finalize_result_upload",
+      "report_production_progress",
+    ]) {
+      expect(byName.get(nonDestructiveWrite)?.annotations).toMatchObject({
+        readOnlyHint: false,
+        destructiveHint: false,
+      });
+    }
     const first = await client.callTool({ name: "get_profile", arguments: {} });
     const second = await client.callTool({
       name: "get_profile",
@@ -435,5 +458,152 @@ describe("authenticated companion tool contract", () => {
     });
     expect(finalized.isError).toBe(true);
     expect(services.transitionRun).not.toHaveBeenCalled();
+  });
+
+  it("surfaces optional aiScenes, roughCut, and their referenced resources in get_episode and preserves them on save", async () => {
+    const refResourceId = "60000000-0000-4000-8000-000000000010";
+    const takeResourceId = "60000000-0000-4000-8000-000000000011";
+    const takeId = "70000000-0000-4000-8000-000000000012";
+    const now = "2026-11-26T00:00:00.000Z";
+    const richEpisode: Episode = {
+      ...longFormEpisode(),
+      aiScenes: [
+        {
+          id: "70000000-0000-4000-8000-000000000011",
+          label: "Veo Opening",
+          provider: "google_flow_veo",
+          prompt: "Orbit around Saturn rings.",
+          referenceResourceIds: [refResourceId],
+          takes: [
+            {
+              id: takeId,
+              label: "Take 1",
+              provider: "google_flow_veo",
+              resourceId: takeResourceId,
+              notes: "Sharp render",
+              createdAt: now,
+            },
+          ],
+          winningTakeId: takeId,
+        },
+      ],
+      roughCut: {
+        clips: [
+          {
+            id: "70000000-0000-4000-8000-000000000013",
+            label: "Opening take",
+            track: "video",
+            beatId: episode.beats[0].id,
+            resourceId: takeResourceId,
+            inMs: 0,
+            outMs: 3000,
+            timelineStartMs: 0,
+            volume: 1,
+          },
+        ],
+        captions: [
+          {
+            id: "70000000-0000-4000-8000-000000000014",
+            startMs: 0,
+            endMs: 2500,
+            text: "Watch what happens to Saturn.",
+          },
+        ],
+      },
+    };
+    const workspaceWithRefs: Workspace = {
+      ...state,
+      resources: [
+        {
+          id: refResourceId,
+          title: "Saturn reference",
+          kind: "image",
+          category: "reference",
+          url: "",
+          notes: "Reference frame",
+          tags: ["saturn"],
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: takeResourceId,
+          title: "Veo take",
+          kind: "video",
+          category: "other",
+          url: "",
+          localRelativePath: "episodes/ep/takes/take1.mp4",
+          notes: "",
+          tags: [],
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+      episodes: [richEpisode],
+    };
+    const { client, services } = await setup(workspaceWithRefs);
+    const read = await client.callTool({
+      name: "get_episode",
+      arguments: { episodeId: richEpisode.id },
+    });
+    expect(read.isError).not.toBe(true);
+    expect(read.structuredContent).toMatchObject({
+      episode: richEpisode,
+      aiScenes: richEpisode.aiScenes,
+      roughCut: richEpisode.roughCut,
+    });
+    const returnedResources = (
+      read.structuredContent as { resources: { id: string }[] }
+    ).resources;
+    expect(returnedResources.map((item) => item.id)).toEqual(
+      expect.arrayContaining([refResourceId, takeResourceId]),
+    );
+
+    const saved = await client.callTool({
+      name: "save_episode_draft",
+      arguments: {
+        expectedRevision: 4,
+        episode: { ...richEpisode, title: "Updated Phase 2 draft" },
+      },
+    });
+    expect(saved.isError).not.toBe(true);
+    expect(services.saveWorkspace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        episodes: [
+          expect.objectContaining({
+            aiScenes: richEpisode.aiScenes,
+            roughCut: richEpisode.roughCut,
+          }),
+        ],
+      }),
+      4,
+    );
+  });
+
+  it("reports progress and production blockers cleanly", async () => {
+    const { client, services } = await setup();
+    const progress = await client.callTool({
+      name: "report_production_progress",
+      arguments: { runId: run.id, progress: 45, message: "Scene 1 rendered." },
+    });
+    expect(progress.isError).not.toBe(true);
+    expect(services.transitionRun).toHaveBeenCalledWith(run.id, {
+      status: "in_progress",
+      progress: 45,
+      message: "Scene 1 rendered.",
+    });
+
+    const failed = await client.callTool({
+      name: "fail_production",
+      arguments: {
+        runId: run.id,
+        message: "Dreamina unavailable in this session.",
+      },
+    });
+    expect(failed.isError).not.toBe(true);
+    expect(services.transitionRun).toHaveBeenCalledWith(run.id, {
+      status: "failed",
+      progress: 0,
+      message: "Dreamina unavailable in this session.",
+    });
   });
 });

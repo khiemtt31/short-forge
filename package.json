@@ -26,6 +26,7 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "env:check": "node scripts/check-env.mjs",
+    "daemon": "node daemon/cli.mjs",
     "companion:package": "node companion/build-plugin.mjs",
     "codegraph:init": "codegraph init --yes",
     "codegraph:status": "codegraph status",

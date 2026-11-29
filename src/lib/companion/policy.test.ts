@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bearerToken,
+  CompanionClaimError,
   isAllowedMcpOrigin,
   oauthChallenge,
   protectedResourceMetadata,
@@ -46,9 +47,44 @@ describe("companion token boundaries", () => {
     ).toThrow(/OAuth/);
   });
 
+  it("distinguishes missing email scope from invalid token claims", () => {
+    expect(
+      validateCompanionClaims({ ...claims, scope: "openid email" }, options),
+    ).toEqual({
+      userId: "owner-id",
+      clientId: "registered-client",
+    });
+
+    for (const scope of ["openid profile", "", ["openid"]]) {
+      try {
+        validateCompanionClaims({ ...claims, scope }, options);
+        throw new Error("Expected scope error");
+      } catch (error) {
+        expect(error).toBeInstanceOf(CompanionClaimError);
+        expect((error as CompanionClaimError).code).toBe("insufficient_scope");
+      }
+    }
+
+    try {
+      validateCompanionClaims({ ...claims, iss: "https://other.example" }, options);
+      throw new Error("Expected issuer error");
+    } catch (error) {
+      expect(error).toBeInstanceOf(CompanionClaimError);
+      expect((error as CompanionClaimError).code).toBe("invalid_token");
+    }
+  });
+
   it("advertises a resource-specific OAuth challenge without bearer tokens", () => {
     expect(oauthChallenge("https://videlity.example.org")).toBe(
       'Bearer resource_metadata="https://videlity.example.org/.well-known/oauth-protected-resource/api/mcp"',
+    );
+    expect(oauthChallenge("https://videlity.example.org", "invalid_token")).toBe(
+      'Bearer resource_metadata="https://videlity.example.org/.well-known/oauth-protected-resource/api/mcp", error="invalid_token"',
+    );
+    expect(
+      oauthChallenge("https://videlity.example.org", "insufficient_scope"),
+    ).toBe(
+      'Bearer resource_metadata="https://videlity.example.org/.well-known/oauth-protected-resource/api/mcp", error="insufficient_scope"',
     );
     expect(
       protectedResourceMetadata(

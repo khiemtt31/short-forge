@@ -14,13 +14,19 @@ import {
   Lightbulb,
   Plus,
   Save,
+  Scissors,
   Search,
   Sparkles,
   Trash2,
+  Trophy,
+  Video,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useStudio } from "@/lib/client/studio-provider";
 import {
+  aiProviders,
+  aiTakeSchema,
+  buildGoogleFlowPromptPack,
   buildProductionBrief,
   createEpisode,
   episodeSchema,
@@ -28,10 +34,15 @@ import {
   productionReadiness,
   videoFormats,
   videoFormatSettings,
+  type AiProvider,
+  type AiScene,
+  type AiTake,
   type Episode,
+  type RoughCutClip,
   type VideoFormat,
   type Workspace,
 } from "@/lib/domain";
+import { RoughCutEditor } from "./rough-cut";
 import {
   Button,
   Checkbox,
@@ -306,10 +317,18 @@ export function EpisodeEditor({
   notify: Notify;
   onProduction: () => void;
 }) {
-  const { workspace, updateWorkspace, queueRun, isSaving, runs } =
-    useStudio();
+  const {
+    workspace,
+    updateWorkspace,
+    queueRun,
+    isSaving,
+    runs,
+    conflictVersion = 0,
+  } = useStudio();
   const [draft, setDraft] = useState<Episode>(() => structuredClone(episode));
   const [source, setSource] = useState(episode);
+  const [resolvedSync, setResolvedSync] = useState(conflictVersion);
+  const notifiedSyncRef = useRef(conflictVersion);
   const [dirty, setDirty] = useState(false);
   const editVersion = useRef(0);
   const [tab, setTab] = useState("brief");
@@ -318,11 +337,24 @@ export function EpisodeEditor({
   const [templateOpen, setTemplateOpen] = useState(false);
   const [queuing, setQueuing] = useState(false);
   // Refresh pristine content without remounting the editor or resetting its tab.
-  // A changed server prop must never replace an unsaved local draft.
-  if (episode !== source) {
+  // A changed server prop must never replace an unsaved local draft unless a
+  // conflict resolution explicitly replaced the workspace.
+  if (conflictVersion !== resolvedSync) {
+    setResolvedSync(conflictVersion);
+    setSource(episode);
+    setDraft(structuredClone(episode));
+    setDirty(false);
+    setError("");
+  } else if (episode !== source) {
     setSource(episode);
     if (!dirty) setDraft(structuredClone(episode));
   }
+  useEffect(() => {
+    if (conflictVersion > 0 && notifiedSyncRef.current !== conflictVersion) {
+      notifiedSyncRef.current = conflictVersion;
+      onDirtyChange(false);
+    }
+  }, [conflictVersion, onDirtyChange]);
   const set = (patch: Partial<Episode>) => {
     editVersion.current += 1;
     setDraft((value) => ({ ...value, ...patch }));
@@ -517,8 +549,9 @@ export function EpisodeEditor({
               { id: "brief", label: "Creative brief", icon: Lightbulb },
               { id: "storyboard", label: "Storyboard", icon: Film },
               { id: "dreamina", label: "Dreamina prompts", icon: Sparkles },
+              { id: "roughcut", label: "Rough cut & CapCut", icon: Scissors },
               { id: "publishing", label: "Publishing", icon: FileCheck2 },
-            ].map((item) => (
+            ].map((item, _, tabs) => (
               <button
                 id={`tab-${item.id}`}
                 role="tab"
@@ -528,14 +561,27 @@ export function EpisodeEditor({
                 key={item.id}
                 onClick={() => setTab(item.id)}
                 onKeyDown={(event) => {
-                  const ids = ["brief", "storyboard", "dreamina", "publishing"];
+                  const ids = tabs.map((entry) => entry.id);
                   const index = ids.indexOf(tab);
                   if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
                     event.preventDefault();
                     const next =
-                      ids[(index + (event.key === "ArrowRight" ? 1 : 3)) % 4];
+                      ids[
+                        (index +
+                          (event.key === "ArrowRight" ? 1 : ids.length - 1)) %
+                          ids.length
+                      ];
                     setTab(next);
                     document.getElementById(`tab-${next}`)?.focus();
+                  } else if (event.key === "Home") {
+                    event.preventDefault();
+                    setTab(ids[0]);
+                    document.getElementById(`tab-${ids[0]}`)?.focus();
+                  } else if (event.key === "End") {
+                    event.preventDefault();
+                    const last = ids[ids.length - 1];
+                    setTab(last);
+                    document.getElementById(`tab-${last}`)?.focus();
                   }
                 }}
                 tabIndex={tab === item.id ? 0 : -1}
@@ -717,13 +763,20 @@ export function EpisodeEditor({
                           variant="ghost"
                           size="sm"
                           aria-label={`Remove fact ${index + 1}`}
-                          onPress={() =>
+                          onPress={() => {
+                            if (
+                              (fact.claim.trim() ||
+                                fact.sourceUrl.trim() ||
+                                fact.notes.trim()) &&
+                              !window.confirm(`Remove fact ${index + 1}?`)
+                            )
+                              return;
                             set({
                               facts: draft.facts.filter(
                                 (item) => item.id !== fact.id,
                               ),
-                            })
-                          }
+                            });
+                          }}
                         >
                           <Trash2 size={15} />
                         </Button>
@@ -950,13 +1003,23 @@ export function EpisodeEditor({
                           isIconOnly
                           variant="ghost"
                           aria-label={`Remove ${beat.label} beat`}
-                          onPress={() =>
+                          onPress={() => {
+                            if (
+                              (beat.label.trim() ||
+                                beat.visual.trim() ||
+                                beat.dialogue.trim() ||
+                                beat.audio.trim()) &&
+                              !window.confirm(
+                                `Remove beat “${beat.label || index + 1}”?`,
+                              )
+                            )
+                              return;
                             set({
                               beats: draft.beats.filter(
                                 (item) => item.id !== beat.id,
                               ),
-                            })
-                          }
+                            });
+                          }}
                         >
                           <Trash2 size={16} />
                         </Button>
@@ -1061,13 +1124,20 @@ export function EpisodeEditor({
                         variant="ghost"
                         isIconOnly
                         aria-label={`Remove checklist item ${index + 1}`}
-                        onPress={() =>
+                        onPress={() => {
+                          if (
+                            item.label.trim() &&
+                            !window.confirm(
+                              `Remove checklist item “${item.label}”?`,
+                            )
+                          )
+                            return;
                           set({
                             checklist: draft.checklist.filter(
                               (entry) => entry.id !== item.id,
                             ),
-                          })
-                        }
+                          });
+                        }}
                       >
                         <Trash2 size={15} />
                       </Button>
@@ -1210,7 +1280,86 @@ export function EpisodeEditor({
                     ? "The two planned clips total 20 seconds. Reconcile them with your storyboard, trims, and outro; the app does not automatically account for the difference."
                     : "Reconcile scene coverage, narration, transitions, and outro against the full storyboard. Assemble and review the final video in your existing editing workflow."}
                 </p>
+                <AiScenesSection
+                  episode={draft}
+                  workspace={workspace}
+                  notify={notify}
+                  onChange={(aiScenes) =>
+                    set({
+                      aiScenes: aiScenes.length ? aiScenes : undefined,
+                    })
+                  }
+                  onSendTakeToRoughCut={(take, scene) => {
+                    const existing = draft.roughCut ?? {
+                      clips: [],
+                      captions: [],
+                    };
+                    const videoClips = existing.clips.filter(
+                      (c) => c.track === "video",
+                    );
+                    const timelineStartMs = videoClips.reduce(
+                      (max, c) =>
+                        Math.max(
+                          max,
+                          c.timelineStartMs + Math.max(0, c.outMs - c.inMs),
+                        ),
+                      0,
+                    );
+                    const linkedResource = take.resourceId
+                      ? workspace.resources.find(
+                          (r) => r.id === take.resourceId,
+                        )
+                      : undefined;
+                    const durationMs =
+                      linkedResource?.durationMs &&
+                      linkedResource.durationMs > 0
+                        ? Math.min(linkedResource.durationMs, 43200000)
+                        : Math.max(
+                            1000,
+                            Math.round((scene.targetDurationSec ?? 5) * 1000),
+                          );
+                    const clip: RoughCutClip = {
+                      id: crypto.randomUUID(),
+                      label: `${scene.label} (${take.label})`.slice(0, 120),
+                      track: "video",
+                      ...(take.resourceId
+                        ? { resourceId: take.resourceId }
+                        : {}),
+                      ...(take.localRelativePath ||
+                      linkedResource?.localRelativePath
+                        ? {
+                            localRelativePath:
+                              take.localRelativePath ||
+                              linkedResource?.localRelativePath,
+                          }
+                        : {}),
+                      inMs: 0,
+                      outMs: durationMs,
+                      timelineStartMs,
+                      volume: 1,
+                      takeVersion: take.label.slice(0, 100),
+                    };
+                    set({
+                      roughCut: {
+                        ...existing,
+                        clips: [...existing.clips, clip],
+                        updatedAt: new Date().toISOString(),
+                      },
+                    });
+                    notify(
+                      `Added “${clip.label}” to the Rough cut & CapCut timeline.`,
+                    );
+                  }}
+                />
               </>
+            )}
+            {tab === "roughcut" && (
+              <RoughCutEditor
+                episode={draft}
+                workspace={workspace}
+                onChange={(roughCut) => set({ roughCut })}
+                notify={notify}
+              />
             )}
             {tab === "publishing" && (
               <>
@@ -1565,12 +1714,19 @@ function SaveTemplateDialog({
   const { workspace, updateWorkspace, isSaving } = useStudio();
   const [name, setName] = useState(`${episode.title} template`);
   const [description, setDescription] = useState("");
+  const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
+  const close = () => {
+    if (isSaving) return;
+    if (dirty && !window.confirm("Discard unsaved template details?")) return;
+    onClose();
+  };
   return (
     <Dialog
       title="Bottle the good formula."
       description="Keep this episode’s structure, prompts, and creative direction for the next idea."
-      onClose={onClose}
+      onClose={close}
+      busy={isSaving}
     >
       <form
         className="dialog-form"
@@ -1603,19 +1759,25 @@ function SaveTemplateDialog({
         <Field
           label="Template name"
           value={name}
-          onChange={setName}
+          onChange={(value) => {
+            setName(value);
+            setDirty(true);
+          }}
           required
           maxLength={100}
         />
         <Field
           label="Description"
           value={description}
-          onChange={setDescription}
+          onChange={(value) => {
+            setDescription(value);
+            setDirty(true);
+          }}
           maxLength={500}
         />
         {error && <ErrorMessage error={error} />}
         <div className="dialog-actions">
-          <Button variant="secondary" onPress={onClose}>
+          <Button variant="secondary" isDisabled={isSaving} onPress={close}>
             Cancel
           </Button>
           <Button type="submit" className="accent-button" isDisabled={isSaving}>
@@ -1624,5 +1786,763 @@ function SaveTemplateDialog({
         </div>
       </form>
     </Dialog>
+  );
+}
+
+const aiProviderLabels: Record<AiProvider, string> = {
+  dreamina: "Dreamina (ChatGPT MCP)",
+  google_flow_veo: "Google Flow / Veo (Authorized browser)",
+  gemini_api: "Gemini Veo API (BYO server key)",
+};
+
+type TakeDraft = {
+  label: string;
+  provider: AiProvider;
+  resourceId: string;
+  localRelativePath: string;
+  externalUrl: string;
+  notes: string;
+};
+
+function emptyTakeDraft(provider: AiProvider, count: number): TakeDraft {
+  return {
+    label: `Take ${count + 1}`,
+    provider,
+    resourceId: "",
+    localRelativePath: "",
+    externalUrl: "",
+    notes: "",
+  };
+}
+
+function AiScenesSection({
+  episode,
+  workspace,
+  notify,
+  onChange,
+  onSendTakeToRoughCut,
+}: {
+  episode: Episode;
+  workspace: Workspace;
+  notify: Notify;
+  onChange: (scenes: AiScene[]) => void;
+  onSendTakeToRoughCut: (take: AiTake, scene: AiScene) => void;
+}) {
+  const scenes = episode.aiScenes ?? [];
+  const [openTakeSceneId, setOpenTakeSceneId] = useState<string | null>(null);
+  const [takeDraft, setTakeDraft] = useState<TakeDraft>(() =>
+    emptyTakeDraft("google_flow_veo", 0),
+  );
+  const [takeError, setTakeError] = useState("");
+  const [veoBusyId, setVeoBusyId] = useState<string | null>(null);
+  const [veoStatus, setVeoStatus] = useState<
+    Record<
+      string,
+      { kind: "info" | "error"; text: string; operationName?: string }
+    >
+  >({});
+
+  const addAiScene = () => {
+    const next: AiScene = {
+      id: crypto.randomUUID(),
+      label: `AI Scene ${scenes.length + 1}`,
+      provider: "google_flow_veo",
+      prompt: "",
+      targetDurationSec: 8,
+      referenceResourceIds: [],
+      takes: [],
+    };
+    onChange([...scenes, next]);
+  };
+
+  const updateAiScene = (id: string, patch: Partial<AiScene>) =>
+    onChange(
+      scenes.map((scene) => (scene.id === id ? { ...scene, ...patch } : scene)),
+    );
+
+  const removeAiScene = (scene: AiScene) => {
+    if (
+      (scene.prompt.trim() ||
+        scene.takes.length > 0 ||
+        Boolean(scene.negativePrompt?.trim())) &&
+      !window.confirm(
+        `Remove AI scene “${scene.label}” and its ${scene.takes.length} take(s)?`,
+      )
+    )
+      return;
+    onChange(scenes.filter((item) => item.id !== scene.id));
+  };
+
+  const toggleSceneRef = (scene: AiScene, resourceId: string) => {
+    const exists = scene.referenceResourceIds.includes(resourceId);
+    updateAiScene(scene.id, {
+      referenceResourceIds: exists
+        ? scene.referenceResourceIds.filter((id) => id !== resourceId)
+        : [...scene.referenceResourceIds, resourceId],
+    });
+  };
+
+  const submitTake = (scene: AiScene) => {
+    setTakeError("");
+    const candidate: AiTake = {
+      id: crypto.randomUUID(),
+      label: takeDraft.label.trim(),
+      provider: takeDraft.provider,
+      ...(takeDraft.resourceId ? { resourceId: takeDraft.resourceId } : {}),
+      ...(takeDraft.localRelativePath.trim()
+        ? { localRelativePath: takeDraft.localRelativePath.trim() }
+        : {}),
+      ...(takeDraft.externalUrl.trim()
+        ? { externalUrl: takeDraft.externalUrl.trim() }
+        : {}),
+      notes: takeDraft.notes.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    const parsed = aiTakeSchema.safeParse(candidate);
+    if (!parsed.success) {
+      setTakeError(parsed.error.issues.map((issue) => issue.message).join(" "));
+      return;
+    }
+    const nextTakes = [...scene.takes, parsed.data];
+    updateAiScene(scene.id, {
+      takes: nextTakes,
+      winningTakeId: scene.winningTakeId ?? parsed.data.id,
+    });
+    setOpenTakeSceneId(null);
+    notify(`Logged take “${parsed.data.label}” on ${scene.label}.`);
+  };
+
+  const removeTake = (scene: AiScene, take: AiTake) => {
+    if (
+      (take.notes.trim() ||
+        take.resourceId ||
+        take.localRelativePath ||
+        take.externalUrl) &&
+      !window.confirm(`Remove take “${take.label}” from ${scene.label}?`)
+    )
+      return;
+    const nextTakes = scene.takes.filter((item) => item.id !== take.id);
+    updateAiScene(scene.id, {
+      takes: nextTakes,
+      winningTakeId:
+        scene.winningTakeId === take.id ? undefined : scene.winningTakeId,
+    });
+  };
+
+  const callGeminiVeoApi = async (scene: AiScene) => {
+    if (!scene.prompt.trim()) {
+      const msg = "Write a scene prompt before calling Gemini Veo API.";
+      setVeoStatus((prev) => ({
+        ...prev,
+        [scene.id]: { kind: "error", text: msg },
+      }));
+      notify(msg, "error");
+      return;
+    }
+    setVeoBusyId(scene.id);
+    setVeoStatus((prev) => {
+      const rest = { ...prev };
+      delete rest[scene.id];
+      return rest;
+    });
+    const combinedPrompt = scene.negativePrompt?.trim()
+      ? `${scene.prompt.trim()}\nAvoid: ${scene.negativePrompt.trim()}`.slice(
+          0,
+          30000,
+        )
+      : scene.prompt.trim();
+    const durationSeconds = Math.min(
+      8,
+      Math.max(5, Math.round(scene.targetDurationSec ?? 8)),
+    );
+    try {
+      const response = await fetch("/api/ai/veo", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          episodeId: episode.id,
+          sceneId: scene.id,
+          prompt: combinedPrompt,
+          aspectRatio: episode.aspectRatio,
+          durationSeconds,
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        configured?: boolean;
+        error?: string;
+        message?: string;
+        operationName?: string;
+        operationId?: string;
+        model?: string;
+        status?: string;
+        outputUrl?: string;
+      };
+      if (!response.ok || payload.configured === false) {
+        const msg =
+          payload.error ||
+          payload.message ||
+          (response.status === 404
+            ? "Gemini Veo API route is not enabled on this deployment. Use Copy Google Flow / Veo prompt pack in your authorized Google Flow session."
+            : `Gemini Veo API unavailable (${response.status}).`);
+        setVeoStatus((prev) => ({
+          ...prev,
+          [scene.id]: { kind: "error", text: msg },
+        }));
+        notify(msg, "error");
+        return;
+      }
+      const opId = payload.operationName || payload.operationId;
+      const msg =
+        payload.message ||
+        (opId
+          ? `Submitted ${payload.model || "Gemini Veo"} operation (${durationSeconds}s ${episode.aspectRatio}): ${opId}`
+          : "Gemini Veo API request submitted.");
+      if (payload.outputUrl) {
+        const maybeTake = aiTakeSchema.safeParse({
+          id: crypto.randomUUID(),
+          label: `Gemini Veo ${scene.takes.length + 1}`,
+          provider: "gemini_api",
+          externalUrl: payload.outputUrl,
+          notes: msg,
+          createdAt: new Date().toISOString(),
+        });
+        if (maybeTake.success) {
+          updateAiScene(scene.id, {
+            takes: [...scene.takes, maybeTake.data],
+            winningTakeId: scene.winningTakeId ?? maybeTake.data.id,
+          });
+        }
+        setVeoStatus((prev) => ({
+          ...prev,
+          [scene.id]: { kind: "info", text: msg },
+        }));
+      } else {
+        setVeoStatus((prev) => ({
+          ...prev,
+          [scene.id]: {
+            kind: "info",
+            text: msg,
+            ...(opId ? { operationName: opId } : {}),
+          },
+        }));
+      }
+      notify(msg);
+    } catch (cause) {
+      const msg = errorText(cause);
+      setVeoStatus((prev) => ({
+        ...prev,
+        [scene.id]: { kind: "error", text: msg },
+      }));
+      notify(msg, "error");
+    } finally {
+      setVeoBusyId(null);
+    }
+  };
+
+  const checkGeminiVeoStatus = async (scene: AiScene, operationName: string) => {
+    if (!operationName.trim()) return;
+    setVeoBusyId(scene.id);
+    try {
+      const response = await fetch(
+        `/api/ai/veo?operationName=${encodeURIComponent(operationName)}`,
+        {
+          cache: "no-store",
+          credentials: "same-origin",
+        },
+      );
+      const payload = (await response.json().catch(() => ({}))) as {
+        operationName?: string;
+        done?: boolean;
+        status?: "running" | "completed" | "failed";
+        outputUrl?: string;
+        error?: string;
+        message?: string;
+      };
+      if (!response.ok) {
+        const msg =
+          payload.error ||
+          payload.message ||
+          `Could not check Veo status (${response.status}).`;
+        setVeoStatus((prev) => ({
+          ...prev,
+          [scene.id]: {
+            kind: "error",
+            text: msg,
+            ...(response.status !== 400 && response.status !== 404
+              ? { operationName }
+              : {}),
+          },
+        }));
+        notify(msg, "error");
+        return;
+      }
+      if (payload.status === "failed" || payload.error) {
+        const msg = payload.error || "Gemini Veo generation failed.";
+        setVeoStatus((prev) => ({
+          ...prev,
+          [scene.id]: { kind: "error", text: msg },
+        }));
+        notify(msg, "error");
+        return;
+      }
+      if (payload.done && payload.outputUrl) {
+        const msg = `Veo generation completed and logged take: ${payload.outputUrl}`;
+        const maybeTake = aiTakeSchema.safeParse({
+          id: crypto.randomUUID(),
+          label: `Gemini Veo ${scene.takes.length + 1}`,
+          provider: "gemini_api",
+          externalUrl: payload.outputUrl,
+          notes: `Completed operation ${operationName}`,
+          createdAt: new Date().toISOString(),
+        });
+        if (maybeTake.success) {
+          updateAiScene(scene.id, {
+            takes: [...scene.takes, maybeTake.data],
+            winningTakeId: scene.winningTakeId ?? maybeTake.data.id,
+          });
+        }
+        setVeoStatus((prev) => ({
+          ...prev,
+          [scene.id]: { kind: "info", text: msg },
+        }));
+        notify("Veo take completed and added to scene.");
+        return;
+      }
+      if (payload.done) {
+        const msg =
+          "Veo operation completed, but Google returned no downloadable video URI.";
+        setVeoStatus((prev) => ({
+          ...prev,
+          [scene.id]: { kind: "info", text: msg },
+        }));
+        notify(msg);
+        return;
+      }
+      const msg = `Veo operation still running (${operationName}). Check again shortly.`;
+      setVeoStatus((prev) => ({
+        ...prev,
+        [scene.id]: { kind: "info", text: msg, operationName },
+      }));
+      notify(msg);
+    } catch (cause) {
+      const msg = errorText(cause);
+      setVeoStatus((prev) => ({
+        ...prev,
+        [scene.id]: { kind: "error", text: msg, operationName },
+      }));
+      notify(msg, "error");
+    } finally {
+      setVeoBusyId(null);
+    }
+  };
+
+  return (
+    <div className="form-section ai-takes">
+      <SectionHeading
+        eyebrow="MULTI-PROVIDER AI SCENES"
+        title="AI Scenes & Google Flow / Veo Takes"
+        description="Plan unified scenes for Dreamina, your authorized Google Flow / Veo browser session, or an optional server-side GEMINI_API_KEY, and compare multiple takes per scene."
+        action={
+          <div className="button-row">
+            <Button
+              variant="secondary"
+              size="sm"
+              onPress={() => {
+                void copyText(
+                  buildGoogleFlowPromptPack(episode, workspace),
+                  notify,
+                );
+              }}
+            >
+              <Copy size={14} /> Copy Google Flow / Veo prompt pack
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              isDisabled={scenes.length >= 200}
+              onPress={addAiScene}
+            >
+              <Plus size={14} /> Add AI scene
+            </Button>
+          </div>
+        }
+      />
+
+      {!scenes.length ? (
+        <p className="inline-empty">
+          No unified AI scenes yet. Add a scene to prepare Google Flow / Veo
+          prompt packs, test optional server-configured Gemini Veo API calls, or
+          log competing Dreamina &amp; Flow takes for A/B selection.
+        </p>
+      ) : (
+        <div className="ai-scene-list">
+          {scenes.map((scene, index) => {
+            const statusBanner = veoStatus[scene.id];
+            const isTakeFormOpen = openTakeSceneId === scene.id;
+            return (
+              <section
+                className="ai-scene-card"
+                key={scene.id}
+                aria-label={`AI scene ${index + 1}`}
+              >
+                <div className="subsection-heading">
+                  <span className="prompt-part">
+                    AI SCENE {String(index + 1).padStart(2, "0")} <i />{" "}
+                    {aiProviderLabels[scene.provider]}
+                  </span>
+                  <Button
+                    isIconOnly
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Remove AI scene ${index + 1}`}
+                    onPress={() => removeAiScene(scene)}
+                  >
+                    <Trash2 size={15} />
+                  </Button>
+                </div>
+
+                <div className="form-grid three-columns">
+                  <Field
+                    label={`AI scene ${index + 1} label`}
+                    value={scene.label}
+                    maxLength={100}
+                    onChange={(label) => updateAiScene(scene.id, { label })}
+                  />
+                  <SelectField
+                    label={`AI scene ${index + 1} provider`}
+                    value={scene.provider}
+                    onChange={(value) =>
+                      updateAiScene(scene.id, {
+                        provider: value as AiProvider,
+                      })
+                    }
+                  >
+                    {aiProviders.map((provider) => (
+                      <option key={provider} value={provider}>
+                        {aiProviderLabels[provider]}
+                      </option>
+                    ))}
+                  </SelectField>
+                  <Field
+                    label={`AI scene ${index + 1} target clip (s)`}
+                    type="number"
+                    min={1}
+                    max={300}
+                    step={1}
+                    value={scene.targetDurationSec ?? ""}
+                    onChange={(value) => {
+                      if (!value.trim()) {
+                        updateAiScene(scene.id, {
+                          targetDurationSec: undefined,
+                        });
+                        return;
+                      }
+                      const num = Number(value);
+                      updateAiScene(scene.id, {
+                        targetDurationSec: Number.isFinite(num)
+                          ? Math.min(300, Math.max(1, num))
+                          : undefined,
+                      });
+                    }}
+                  />
+                </div>
+
+                <Field
+                  label={`AI scene ${index + 1} prompt`}
+                  multiline
+                  value={scene.prompt}
+                  maxLength={30000}
+                  placeholder={`Describe ${episode.aspectRatio} framing, character action, camera motion, lighting, and continuity cues…`}
+                  onChange={(prompt) => updateAiScene(scene.id, { prompt })}
+                />
+                <Field
+                  label={`AI scene ${index + 1} negative cues (optional)`}
+                  value={scene.negativePrompt ?? ""}
+                  maxLength={30000}
+                  placeholder="Optional shot-specific negative constraints…"
+                  onChange={(value) =>
+                    updateAiScene(scene.id, {
+                      negativePrompt: value.trim() ? value : undefined,
+                    })
+                  }
+                />
+
+                {workspace.resources.length > 0 && (
+                  <div className="ai-scene-refs">
+                    <span className="eyebrow">REFERENCE RESOURCES</span>
+                    <div className="resource-checklist">
+                      {workspace.resources.map((resource) => (
+                        <Checkbox
+                          key={resource.id}
+                          label={resource.title}
+                          checked={scene.referenceResourceIds.includes(
+                            resource.id,
+                          )}
+                          onChange={() => toggleSceneRef(scene, resource.id)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="button-row ai-scene-actions">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => {
+                      void copyText(scene.prompt, notify);
+                    }}
+                  >
+                    <Copy size={14} /> Copy scene prompt
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    isDisabled={veoBusyId === scene.id}
+                    onPress={() => {
+                      void callGeminiVeoApi(scene);
+                    }}
+                  >
+                    <Video size={14} />
+                    {veoBusyId === scene.id
+                      ? "Contacting Veo API…"
+                      : "Generate via Gemini Veo API"}
+                  </Button>
+                  {statusBanner?.operationName && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      isDisabled={veoBusyId === scene.id}
+                      onPress={() => {
+                        if (statusBanner.operationName) {
+                          void checkGeminiVeoStatus(
+                            scene,
+                            statusBanner.operationName,
+                          );
+                        }
+                      }}
+                    >
+                      Check Veo status
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    isDisabled={scene.takes.length >= 50}
+                    onPress={() => {
+                      setTakeError("");
+                      if (isTakeFormOpen) {
+                        setOpenTakeSceneId(null);
+                      } else {
+                        setTakeDraft(
+                          emptyTakeDraft(scene.provider, scene.takes.length),
+                        );
+                        setOpenTakeSceneId(scene.id);
+                      }
+                    }}
+                  >
+                    <Plus size={14} /> {isTakeFormOpen ? "Hide take form" : "Log take"}
+                  </Button>
+                </div>
+
+                {statusBanner && (
+                  <div
+                    className={
+                      statusBanner.kind === "error"
+                        ? "form-error"
+                        : "info-callout"
+                    }
+                    role={statusBanner.kind === "error" ? "alert" : "status"}
+                  >
+                    <p>{statusBanner.text}</p>
+                  </div>
+                )}
+
+                {isTakeFormOpen && (
+                  <div className="take-log-form">
+                    <div className="form-grid">
+                      <Field
+                        label="Take label"
+                        value={takeDraft.label}
+                        maxLength={120}
+                        onChange={(label) =>
+                          setTakeDraft((prev) => ({ ...prev, label }))
+                        }
+                      />
+                      <SelectField
+                        label="Take provider"
+                        value={takeDraft.provider}
+                        onChange={(value) =>
+                          setTakeDraft((prev) => ({
+                            ...prev,
+                            provider: value as AiProvider,
+                          }))
+                        }
+                      >
+                        {aiProviders.map((provider) => (
+                          <option key={provider} value={provider}>
+                            {aiProviderLabels[provider]}
+                          </option>
+                        ))}
+                      </SelectField>
+                      <SelectField
+                        label="Linked workspace resource (optional)"
+                        value={takeDraft.resourceId}
+                        onChange={(resourceId) =>
+                          setTakeDraft((prev) => ({ ...prev, resourceId }))
+                        }
+                      >
+                        <option value="">None</option>
+                        {workspace.resources.map((resource) => (
+                          <option key={resource.id} value={resource.id}>
+                            {resource.title} ({humanize(resource.kind)})
+                          </option>
+                        ))}
+                      </SelectField>
+                      <Field
+                        label="Local relative path (optional)"
+                        value={takeDraft.localRelativePath}
+                        placeholder="episodes/<id>/takes/flow-take1.mp4"
+                        onChange={(localRelativePath) =>
+                          setTakeDraft((prev) => ({
+                            ...prev,
+                            localRelativePath,
+                          }))
+                        }
+                      />
+                    </div>
+                    <Field
+                      label="External HTTPS URL (optional)"
+                      type="url"
+                      value={takeDraft.externalUrl}
+                      placeholder="https://…"
+                      onChange={(externalUrl) =>
+                        setTakeDraft((prev) => ({ ...prev, externalUrl }))
+                      }
+                    />
+                    <Field
+                      label="Take notes"
+                      value={takeDraft.notes}
+                      maxLength={2000}
+                      placeholder="Motion quality, character continuity, audio sync…"
+                      onChange={(notes) =>
+                        setTakeDraft((prev) => ({ ...prev, notes }))
+                      }
+                    />
+                    {takeError && <ErrorMessage error={takeError} />}
+                    <div className="button-row">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onPress={() => setOpenTakeSceneId(null)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => submitTake(scene)}
+                      >
+                        <Check size={14} /> Save take to scene
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {scene.takes.length > 0 && (
+                  <div className="takes-grid">
+                    {scene.takes.map((take) => {
+                      const isWinner = scene.winningTakeId === take.id;
+                      const linkedResource = take.resourceId
+                        ? workspace.resources.find(
+                            (r) => r.id === take.resourceId,
+                          )
+                        : undefined;
+                      return (
+                        <div
+                          className={`take-card ${isWinner ? "is-winner" : ""}`}
+                          key={take.id}
+                        >
+                          <div className="take-card-head">
+                            <div>
+                              <strong>{take.label}</strong>
+                              <span className="eyebrow">
+                                {aiProviderLabels[take.provider]}
+                              </span>
+                            </div>
+                            {isWinner && (
+                              <span className="winner-badge">
+                                <Trophy size={12} /> Winning take
+                              </span>
+                            )}
+                          </div>
+                          {linkedResource && (
+                            <p className="take-source">
+                              Resource: {linkedResource.title}
+                            </p>
+                          )}
+                          {take.localRelativePath && (
+                            <p className="take-source">
+                              Local: <code>{take.localRelativePath}</code>
+                            </p>
+                          )}
+                          {take.externalUrl && (
+                            <p className="take-source">
+                              <a
+                                className="text-link"
+                                href={take.externalUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                Open external take <ExternalLink size={12} />
+                              </a>
+                            </p>
+                          )}
+                          {take.notes && (
+                            <p className="take-notes">{take.notes}</p>
+                          )}
+                          <div className="button-row">
+                            <Button
+                              variant={isWinner ? "secondary" : "ghost"}
+                              size="sm"
+                              onPress={() =>
+                                updateAiScene(scene.id, {
+                                  winningTakeId: isWinner ? undefined : take.id,
+                                })
+                              }
+                            >
+                              <Trophy size={13} />{" "}
+                              {isWinner ? "Selected winner" : "Pick winner"}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onPress={() => onSendTakeToRoughCut(take, scene)}
+                            >
+                              <Scissors size={13} /> Add to rough cut
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              isIconOnly
+                              size="sm"
+                              aria-label={`Remove take ${take.label}`}
+                              onPress={() => removeTake(scene, take)}
+                            >
+                              <Trash2 size={14} />
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }

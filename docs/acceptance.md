@@ -1,5 +1,22 @@
 # Acceptance evidence
 
+> **Current Phase 2 status (2026-11-29):** `V2-01` through `V2-10` implemented and verified locally (lint, typecheck, 220 unit/PGlite/daemon tests, dependency audit, Turbopack production builds, and 7/7 Chromium E2E tests including mocked Phase 2 cloud/daemon suites). GitHub `production` environment and `main` branch protection were configured via `gh`; Supabase `videlity` (`mrvlgbzsfzecgjmmldfi`) was restored to `ACTIVE_HEALTHY` and Vercel `nodeVersion` was updated to `22.x`, with live migration push (`SUPABASE_ACCESS_TOKEN`/`SUPABASE_DB_PASSWORD`) and PR CI/Vercel rollout tracked below.
+
+## Phase 2 Hybrid Studio & Hardening — 2026-11-27
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| Strict lint | Passed | `npm run lint -- --max-warnings 0`; 0 errors, 0 warnings after final source edits |
+| Sequential typecheck | Passed | `npm run typecheck` (`next typegen && tsc --noEmit`) |
+| Unit, daemon & PostgreSQL tests | Passed | `npm run test:coverage`: **26/26 files, 220/220 tests** (`73.7%` Stmts, `69.57%` Branch, `68.47%` Funcs, `75.18%` Lines). Includes 21 PGlite tests across all 5 migrations (including `202611270001_phase2_hardening_and_v2_schema.sql`), 32 domain tests, 11 Local Companion Daemon tests with real `ffmpeg 9.1`/`ffprobe` + symlink cycle + audio/video rough-cut + CapCut export, 9 `/api/ai/veo` (`POST` & `GET`) tests, 7 OPFS/sync provider tests, and 10 Phase 2 UI tests |
+| Dependency vulnerability audit | Passed | `npm audit --audit-level=high`: `found 0 vulnerabilities` |
+| Production build | Passed | `Next.js 16.4.5` (`next build`): verified cleanly with CI synthetic env (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=ci-publishable-key`) and CI browser E2E env (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=ci.invalid.ci`) |
+| Production browser suite | Passed | `VIDELITY_E2E_PRODUCTION=1 npm run test:e2e`: **7/7 Chromium tests passed (4.7s)** covering `api.spec.ts` (no-cloud `503`, MCP origin/auth boundaries), `auth-gate.spec.ts` (signed-out gate, `/demo` 404), and `phase2-studio.spec.ts` (desktop Edit Hub/daemon/URL sync/Rough Cut CapCut export/Veo 503 honesty/409 conflict merge, `390x844` mobile + `prefers-reduced-motion: reduce` drawer focus trap/Escape restore/zero horizontal overflow, and keyboard `ArrowLeft`/`Home`/`End` tabs + dialog Escape). Note: authenticated cloud and daemon calls in `phase2-studio.spec.ts` used Playwright route mocks (`page.route`), not live providers |
+| Independent review & remediation | Passed within local scope | All post-review findings resolved and re-verified across domain/migration parity, Veo workspace check + status polling UI, provider non-conflict `409`/OPFS sync, daemon malformed URL/symlink loop/audio-only rough-cut/`--app-url`, UI stale closures/`AbortController`/drawer focus/CSS filter reflow |
+| GitHub CI/CD API configuration | Configured; secrets pending | Created GitHub `production` environment (`id: 28708483627`) with `SUPABASE_PROJECT_REF=mrvlgbzsfzecgjmmldfi`; configured `main` branch protection requiring `Lint, types, unit tests, production build`, `Browser acceptance`, and `Supabase migrations and database tests` (`allow_force_pushes: false`, `allow_deletions: false`). Environment reviewer protection rule returned HTTP 422 on GitHub Free private repo; `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` secrets remain `0` (`no secrets found`) pending owner input |
+| Supabase project (`videlity`) | Active; migration pending | `supabase projects list` on 2026-11-29 confirmed project `videlity` (`ref: mrvlgbzsfzecgjmmldfi`, `ap-southeast-2`, Postgres `17.11.0.019`) is `ACTIVE_HEALTHY`. Applying migration `202611270001_phase2_hardening_and_v2_schema.sql` still awaits owner secrets (`SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`) in GitHub `production` environment or direct CLI push |
+| Vercel project (`videlity`) | Aligned for rollout | `vercel api PATCH` on 2026-11-29 updated `prj_zO3MntCniykA5x0BxBkLCmbBS9XZ` `nodeVersion` from `26.x` to `22.x` (matching `.nvmrc` `22`), and repo Git email was corrected to `ttkhiem310503@gmail.com` to prevent blocked auto-deploys; env var names `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `OWNER_EMAIL`, `NEXT_PUBLIC_APP_URL`, `SUPABASE_SECRET_KEY` are configured across `production` and `preview` (`GEMINI_API_KEY` unset per owner choice) |
+
 ## CI/CD pipeline — 2026-11-15
 
 | Check | Result | Evidence / scope |
@@ -107,7 +124,7 @@ Local implementation evidence was refreshed on **2026-11-08**. The integrated so
 
 These require the owner's configured Supabase/Google accounts and are **not yet verified**.
 
-1. Apply all three migrations listed in [database setup](database.md), including `202611140001_videlity_video_formats.sql`, to the intended development project and configure `shortforge_auth_config.owner_email` to match `OWNER_EMAIL`; record project/environment, never secret values. An existing installation applies only pending migrations without renaming/resetting cloud data.
+1. Apply all four migrations listed in [database setup](database.md), including `202611140001_videlity_video_formats.sql` and `202611150001_approved_google_accounts.sql`, to the intended development project and configure `shortforge_auth_config.owner_email` to match `OWNER_EMAIL`; record project/environment, never secret values. An existing installation applies only pending migrations without renaming/resetting cloud data.
 2. Configure Google and sign in as `OWNER_EMAIL`. Create/edit a real episode, reload, and confirm persistence. Sign out: private APIs reject access.
 3. Sign in with a different verified Google account. Confirm all private workspace/file/run routes deny it and no owner data appears.
 4. Upload a supported image and video through direct private storage. Open/download after reload. Try another owner's path, an unreferenced path, unsupported MIME, oversized metadata, and unauthenticated download.

@@ -13,16 +13,17 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Typecheck and build run sequentially because Next.js generates route types. CI installs Chromium with OS dependencies and runs browser tests separately. The sign-in/setup boundary suite must not need real secrets, cloud account access, or a paid model.
+Typecheck and build run sequentially because Next.js generates route types. For local production-server browser testing after `npm run build`, run `VIDELITY_E2E_PRODUCTION=1 npm run test:e2e`. CI installs Chromium with OS dependencies and runs browser tests separately. The sign-in/setup boundary suite must not need real secrets, cloud account access, or a paid model.
 
 ## Layers
 
 | Layer                   | Useful coverage                                                                                                                           | What it does not prove                                                       |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | Domain unit tests       | Schema limits, unsafe URLs, reference integrity, readiness, snapshot context, status transitions, template reset behavior                 | Browser interaction or deployed persistence                                  |
-| Server/policy tests     | Owner checks, same-origin writes, body bounds, storage path isolation, OAuth claims, callback validation                                  | Actual Google/Supabase consent or external token issuance                    |
-| PostgreSQL tests        | All migrations, RLS, revision conflicts, uniqueness, atomic cancellation/completion/replay and upload archival using a PostgreSQL engine | Hosted Supabase configuration, Storage service, Auth Hooks activation        |
-| Playwright              | Auth gate, private-route denial, route removal, validation, responsiveness, keyboard/focus, notifications UI/error handling as exercised | Real provider login, cloud media upload, ChatGPT access, Dreamina generation |
+| Server/policy tests     | Owner checks, same-origin writes, body bounds, storage path isolation, OAuth claims, callback validation, atomic deletion claims, Veo `503`/polling redaction | Actual Google/Supabase consent or external token issuance                    |
+| Local daemon tests      | Loopback binding, origin/PNA allowlist, pairing token auth, `realpath` traversal & symlink cycle protection, range streaming, FFmpeg proxy/rough-cut/audio mix, CapCut export | Live browser pairing on production HTTPS origins                             |
+| PostgreSQL tests        | All 5 migrations, RLS, revision conflicts, uniqueness, atomic cancellation/completion/replay, `asset_deletion_claims`, SQL v2 parity & upload archival using a PostgreSQL engine | Hosted Supabase configuration, Storage service, Auth Hooks activation        |
+| Playwright              | Auth gate, private-route denial, route removal, mocked Phase 2 cloud/daemon workflows (bins, rough cut, CapCut export, Veo 503, 409 merge), responsiveness, keyboard/focus, reduced motion | Real provider login, cloud media upload, ChatGPT access, Dreamina/Flow generation |
 | Credentialed acceptance | Real owner/non-owner sessions, storage, OAuth, MCP, external generation, production URL                                                   | Future uptime or provider feature availability                               |
 
 ## Regression priorities
@@ -42,6 +43,10 @@ Typecheck and build run sequentially because Next.js generates route types. CI i
 - Both formats retain their runtime, aspect ratio, scene prompts, and template settings after save/reload/export. Long-form timings beyond 180 seconds work; invalid format/ratio pairs and overlong Shorts fail without data loss.
 - A larger long-form brief is bounded consistently across client, server validation, and PostgreSQL; oversized queue attempts do not create broken saved runs.
 - Browser refresh/focus observes asynchronous results without resetting unsaved editor content.
+- Hybrid OPFS/IndexedDB offline saves retain `local_ahead` across safe refreshes, surface side-by-side merge UI only on version conflicts (not non-conflict 409 business errors), and enforce `100 MiB` cloud cap vs. `50 GiB` local daemon assets.
+- `DELETE /api/assets` claims paths before Storage removal and blocks concurrent attachments until cleanup succeeds or releases safely.
+- `/api/ai/veo` validates workspace episode ownership, never leaks `GEMINI_API_KEY`, returns `503 VEO_API_UNCONFIGURED` when unset, and supports explicit status polling via `GET /api/ai/veo?operationName=...`.
+- The Local Companion Daemon rejects untrusted origins/URLs/symlinks/traversal, terminates cleanly on directory loops, and handles mixed video/audio-only rough-cut timelines.
 
 ## Evidence discipline
 

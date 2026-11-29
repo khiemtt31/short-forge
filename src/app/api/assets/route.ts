@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { requireOwner, requireSameOrigin } from "@/lib/server/auth";
 import { errorResponse, HttpError, json, readJson } from "@/lib/server/http";
-import { readWorkspace } from "@/lib/server/repository";
+import {
+  claimAssetDeletion,
+  readWorkspace,
+  releaseAssetDeletion,
+} from "@/lib/server/repository";
 import {
   ASSET_BUCKET,
   isOwnerStoragePath,
@@ -75,18 +79,25 @@ export async function DELETE(request: Request) {
         403,
         "This private file does not belong to your workspace.",
       );
-    const { state } = await readWorkspace(client, user.id);
-    if (state.resources.some((resource) => resource.storagePath === path))
-      throw new HttpError(
-        409,
-        "Remove the resource from the workspace before deleting its stored file.",
-      );
-    const { error } = await client.storage.from(ASSET_BUCKET).remove([path]);
-    if (error)
+    await claimAssetDeletion(client, user.id, path);
+    let removeError: unknown;
+    try {
+      const { error } = await client.storage.from(ASSET_BUCKET).remove([path]);
+      removeError = error;
+    } catch (error) {
+      removeError = error;
+    }
+    if (removeError) {
+      try {
+        await releaseAssetDeletion(client, user.id, path);
+      } catch {
+        /* Preserve the 503 cleanup error so the caller can retry safely. */
+      }
       throw new HttpError(
         503,
         "The resource was removed, but its stored file could not be deleted. Retry file cleanup.",
       );
+    }
     return json({ ok: true });
   } catch (error) {
     return errorResponse(error);

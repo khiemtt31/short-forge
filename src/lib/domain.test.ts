@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCapCutManifest,
+  buildGoogleFlowPromptPack,
   buildProductionBrief,
+  buildSrtSubtitles,
+  buildTimelineEdl,
   canTransitionRun,
+  computeWorkspaceDiff,
   createEpisode,
   episodeSchema,
+  getResourceBinCategory,
+  getResourceFormatScope,
   MAX_PRODUCTION_BRIEF_LENGTH,
   productionReadiness,
   productionRunSchema,
@@ -533,5 +540,192 @@ describe("backward-compatible Shorts and long-form contracts", () => {
       },
     ];
     expect(episodeSchema.safeParse(episode).success).toBe(false);
+  });
+});
+
+describe("Phase 2 reference integrity, edit hub, rough-cut, and AI scene contracts", () => {
+  it("rejects dangling resource references in characters, templates, rough cuts, and AI scenes", () => {
+    const { episode, workspace } = productionReady();
+    const missingId = crypto.randomUUID();
+
+    workspace.characters[0].resourceIds = [missingId];
+    expect(workspaceSchema.safeParse(workspace).success).toBe(false);
+    workspace.characters[0].resourceIds = [];
+
+    workspace.templates[0].episode.characterIds = [missingId];
+    expect(workspaceSchema.safeParse(workspace).success).toBe(false);
+    workspace.templates[0].episode.characterIds = [workspace.characters[0].id];
+
+    workspace.templates[0].episode.resourceIds = [missingId];
+    expect(workspaceSchema.safeParse(workspace).success).toBe(false);
+    workspace.templates[0].episode.resourceIds = [];
+
+    episode.roughCut = {
+      clips: [
+        {
+          id: crypto.randomUUID(),
+          label: "B-roll cut",
+          track: "video",
+          resourceId: missingId,
+          inMs: 0,
+          outMs: 2000,
+          timelineStartMs: 0,
+          volume: 1,
+        },
+      ],
+      captions: [],
+    };
+    expect(workspaceSchema.safeParse(workspace).success).toBe(false);
+
+    episode.roughCut = undefined;
+    episode.aiScenes = [
+      {
+        id: crypto.randomUUID(),
+        label: "Flow shot",
+        provider: "google_flow_veo",
+        prompt: "Orbit around space station.",
+        referenceResourceIds: [missingId],
+        takes: [],
+      },
+    ];
+    expect(workspaceSchema.safeParse(workspace).success).toBe(false);
+  });
+
+  it("rejects traversal in localRelativePath and maps shared bin categories safely", () => {
+    const resource: Resource = {
+      id: crypto.randomUUID(),
+      title: "Whoosh SFX",
+      kind: "audio",
+      category: "sfx",
+      url: "",
+      notes: "",
+      tags: ["transition"],
+      localRelativePath: "shared-bins/sfx/whoosh.wav",
+      binCategory: "sfx",
+      formatScope: "both",
+      durationMs: 1200,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    expect(workspaceSchema.safeParse({ ...createWorkspace(), resources: [resource] }).success).toBe(true);
+    expect(getResourceBinCategory(resource)).toBe("sfx");
+    expect(getResourceFormatScope(resource)).toBe("both");
+
+    for (const badPath of ["../secret.txt", "/etc/passwd", "C:\\clip.mp4", "a/../../b"]) {
+      expect(
+        workspaceSchema.safeParse({
+          ...createWorkspace(),
+          resources: [{ ...resource, localRelativePath: badPath }],
+        }).success,
+      ).toBe(false);
+    }
+
+    const largeLocalMaster: Resource = {
+      ...resource,
+      id: crypto.randomUUID(),
+      size: 500 * 1024 * 1024,
+      localRelativePath: "episodes/ep-1/takes/4k-master.mov",
+    };
+    expect(
+      workspaceSchema.safeParse({
+        ...createWorkspace(),
+        resources: [largeLocalMaster],
+      }).success,
+    ).toBe(true);
+    expect(
+      workspaceSchema.safeParse({
+        ...createWorkspace(),
+        resources: [
+          {
+            ...largeLocalMaster,
+            storagePath: "50000000-0000-4000-8000-000000000001/60000000-0000-4000-8000-000000000001/4k.mov",
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("generates CapCut manifests, SRT subtitles, EDLs, Flow prompt packs, and workspace diffs", () => {
+    const { episode, workspace } = productionReady();
+    const resId = crypto.randomUUID();
+    const resource: Resource = {
+      id: resId,
+      title: "Mars B-roll",
+      kind: "video",
+      category: "other",
+      binCategory: "broll",
+      formatScope: "both",
+      url: "",
+      localRelativePath: "shared-bins/broll/mars.mp4",
+      filename: "mars.mp4",
+      notes: "4K vertical/crop friendly",
+      tags: ["mars"],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    workspace.resources = [resource];
+    episode.beats[0].dialogue = "What happens if gravity vanishes?";
+    episode.roughCut = {
+      clips: [
+        {
+          id: crypto.randomUUID(),
+          label: "Hook B-roll",
+          track: "video",
+          beatId: episode.beats[0].id,
+          resourceId: resId,
+          inMs: 0,
+          outMs: 2000,
+          timelineStartMs: 0,
+          volume: 1,
+        },
+      ],
+      captions: [
+        { id: crypto.randomUUID(), startMs: 0, endMs: 1900, text: "What if gravity vanished?" },
+      ],
+    };
+    const takeId = crypto.randomUUID();
+    episode.aiScenes = [
+      {
+        id: crypto.randomUUID(),
+        label: "Veo Hook Shot",
+        provider: "google_flow_veo",
+        prompt: "9:16 vertical slow motion floating coffee mug in space.",
+        referenceResourceIds: [resId],
+        takes: [
+          {
+            id: takeId,
+            label: "Veo Take 1",
+            provider: "google_flow_veo",
+            resourceId: resId,
+            notes: "Clean physics",
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        winningTakeId: takeId,
+      },
+    ];
+
+    const manifest = buildCapCutManifest(episode, workspace);
+    expect(manifest.folders).toContain("02_B-Roll_and_Overlays");
+    expect(manifest.assets[0]).toMatchObject({
+      folder: "02_B-Roll_and_Overlays",
+      localRelativePath: "shared-bins/broll/mars.mp4",
+    });
+    expect(buildSrtSubtitles(episode)).toContain("00:00:00,000 --> 00:00:01,900");
+    expect(buildTimelineEdl(episode, workspace)).toContain("FROM CLIP NAME: Hook B-roll");
+    expect(buildGoogleFlowPromptPack(episode, workspace)).toContain("Google Flow / Veo Prompt Pack");
+    expect(buildGoogleFlowPromptPack(episode, workspace)).toContain("floating coffee mug");
+
+    const remote = structuredClone(workspace);
+    remote.episodes[0].title = "Remote MCP Edit";
+    const diff = computeWorkspaceDiff(workspace, remote);
+    expect(diff.totalConflicts).toBe(1);
+    expect(diff.episodes[0]).toMatchObject({ status: "modified" });
+
+    const cleaned = removeResource(workspace, resId);
+    expect(cleaned.episodes[0].roughCut?.clips).toEqual([]);
+    expect(cleaned.episodes[0].aiScenes?.[0].referenceResourceIds).toEqual([]);
+    expect(cleaned.episodes[0].aiScenes?.[0].takes[0].resourceId).toBeUndefined();
+    expect(workspaceSchema.safeParse(cleaned).success).toBe(true);
   });
 });

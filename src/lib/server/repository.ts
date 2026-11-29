@@ -81,6 +81,18 @@ export function checkDatabaseError(error: PostgrestError | null): void {
       "Progress cannot move backwards.",
       "INVALID_PROGRESS",
     );
+  if (error.message.includes("ASSET_REFERENCED"))
+    throw new HttpError(
+      409,
+      "Remove the resource from the workspace before deleting or re-attaching its stored file.",
+      "ASSET_REFERENCED",
+    );
+  if (error.message.includes("INVALID_RESULT_RESOURCE"))
+    throw new HttpError(
+      400,
+      "A result references a missing archived resource. Finalize the file upload first.",
+      "INVALID_RESULT_RESOURCE",
+    );
   if (error.code === "22023")
     throw new HttpError(
       400,
@@ -362,6 +374,48 @@ export async function markNotificationsRead(
   const result = await client.rpc("mark_notifications_read", {
     p_user_id: userId,
     p_ids: ids,
+  });
+  checkDatabaseError(result.error);
+}
+
+/**
+ * Atomically locks the owner workspace, ensures `path` is unreferenced, and
+ * records an active deletion claim so concurrent saves cannot re-attach it.
+ */
+export async function claimAssetDeletion(
+  client: SupabaseClient,
+  userId: string,
+  path: string,
+): Promise<void> {
+  if (!isOwnerStoragePath(path, userId))
+    throw new HttpError(
+      403,
+      "This private file does not belong to your workspace.",
+    );
+  const result = await client.rpc("claim_asset_deletion", {
+    p_user_id: userId,
+    p_path: path,
+  });
+  checkDatabaseError(result.error);
+}
+
+/**
+ * Releases an active deletion claim after a storage removal failure so the
+ * owner can retry cleanup safely.
+ */
+export async function releaseAssetDeletion(
+  client: SupabaseClient,
+  userId: string,
+  path: string,
+): Promise<void> {
+  if (!isOwnerStoragePath(path, userId))
+    throw new HttpError(
+      403,
+      "This private file does not belong to your workspace.",
+    );
+  const result = await client.rpc("release_asset_deletion", {
+    p_user_id: userId,
+    p_path: path,
   });
   checkDatabaseError(result.error);
 }

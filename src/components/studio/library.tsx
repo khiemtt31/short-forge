@@ -17,19 +17,25 @@ import {
   Upload,
   Users,
 } from "lucide-react";
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import Image from "next/image";
 import { useStudio } from "@/lib/client/studio-provider";
 import {
+  binCategories,
   characterSchema,
   createEpisode,
+  formatScopes,
+  getResourceBinCategory,
+  getResourceFormatScope,
   removeResource,
   resourceCategories,
   resourceKinds,
   resourceSchema,
   videoFormatSettings,
+  type BinCategory,
   type Character,
   type Episode,
+  type FormatScope,
   type Resource,
 } from "@/lib/domain";
 import {
@@ -254,17 +260,32 @@ export function Resources({ notify }: { notify: Notify }) {
                   <Icon size={34} strokeWidth={1.2} />
                   <span>{humanize(resource.kind)}</span>
                   <span className="resource-location">
-                    {resource.storagePath
-                      ? "PRIVATE FILE"
-                      : resource.url
-                        ? "EXTERNAL LINK"
-                        : "NOTE"}
+                    {resource.localRelativePath
+                      ? "LOCAL DISK"
+                      : resource.storagePath
+                        ? "PRIVATE FILE"
+                        : resource.url
+                          ? "EXTERNAL LINK"
+                          : "NOTE"}
                   </span>
                 </button>
                 <div className="resource-card-body">
-                  <span className="eyebrow">{humanize(resource.category)}</span>
+                  <span className="eyebrow">
+                    {humanize(resource.category)} ·{" "}
+                    {humanize(getResourceBinCategory(resource))} ·{" "}
+                    {getResourceFormatScope(resource) === "both"
+                      ? "9:16 + 16:9"
+                      : videoFormatSettings[
+                          getResourceFormatScope(resource) as "short" | "long_form"
+                        ].aspectRatio}
+                  </span>
                   <h3>{resource.title}</h3>
-                  <p>{resource.notes || resource.filename || resource.url}</p>
+                  <p>
+                    {resource.notes ||
+                      resource.localRelativePath ||
+                      resource.filename ||
+                      resource.url}
+                  </p>
                   <div className="tag-list">
                     {resource.tags.slice(0, 4).map((tag) => (
                       <span key={tag}>{tag}</span>
@@ -371,6 +392,10 @@ function ResourceDialog({
     user,
     isSaving,
   } = useStudio();
+  const workspaceRef = useRef(workspace);
+  useEffect(() => {
+    workspaceRef.current = workspace;
+  }, [workspace]);
   const [draft, setDraft] = useState<Resource>(() =>
     resource
       ? structuredClone(resource)
@@ -388,10 +413,13 @@ function ResourceDialog({
   );
   const [file, setFile] = useState<File | null>(null);
   const [tags, setTags] = useState(draft.tags.join(", "));
+  const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
-  const set = (patch: Partial<Resource>) =>
+  const set = (patch: Partial<Resource>) => {
+    setDirty(true);
     setDraft((value) => ({ ...value, ...patch }));
+  };
   const selectFile = (event: ChangeEvent<HTMLInputElement>) => {
     const selected = event.target.files?.[0];
     if (!selected) return;
@@ -438,14 +466,22 @@ function ResourceDialog({
         .finally(() => setUploading(false));
       return;
     }
+    if (
+      (dirty || file !== null) &&
+      !window.confirm("Discard unsaved resource changes?")
+    )
+      return;
     onClose();
   };
   const save = async () => {
     setError("");
     setUploading(true);
     try {
-      let next = {
+      let next: Resource = {
         ...draft,
+        ...(draft.localRelativePath?.trim()
+          ? { localRelativePath: draft.localRelativePath.trim() }
+          : { localRelativePath: undefined }),
         tags: [
           ...new Set(
             tags
@@ -456,6 +492,9 @@ function ResourceDialog({
         ],
         updatedAt: new Date().toISOString(),
       };
+      if (!next.localRelativePath) {
+        delete next.localRelativePath;
+      }
       if (file && !draft.storagePath) {
         const uploaded = await uploadFile(file);
         next = {
@@ -483,13 +522,14 @@ function ResourceDialog({
         throw new Error(
           parsed.error.issues.map((issue) => issue.message).join(" "),
         );
+      const latestWorkspace = workspaceRef.current;
       await updateWorkspace({
-        ...workspace,
+        ...latestWorkspace,
         resources: resource
-          ? workspace.resources.map((item) =>
+          ? latestWorkspace.resources.map((item) =>
               item.id === resource.id ? parsed.data : item,
             )
-          : [parsed.data, ...workspace.resources],
+          : [parsed.data, ...latestWorkspace.resources],
       });
       if (next.storagePath) {
         const key = `shortforge:file-cleanup:${user?.id || "signed-out"}`;
@@ -563,7 +603,53 @@ function ResourceDialog({
               </option>
             ))}
           </SelectField>
+          <SelectField
+            label="Edit Hub bin"
+            value={draft.binCategory ?? ""}
+            onChange={(value) =>
+              set({
+                binCategory: value ? (value as BinCategory) : undefined,
+              })
+            }
+          >
+            <option value="">
+              Auto ({humanize(getResourceBinCategory({ ...draft, binCategory: undefined }))})
+            </option>
+            {binCategories.map((value) => (
+              <option key={value} value={value}>
+                {humanize(value)}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField
+            label="Format scope"
+            value={draft.formatScope ?? "both"}
+            onChange={(value) =>
+              set({ formatScope: value as FormatScope })
+            }
+          >
+            {formatScopes.map((value) => (
+              <option key={value} value={value}>
+                {value === "both"
+                  ? "Both Shorts & Long-form"
+                  : value === "short"
+                    ? "Shorts (9:16)"
+                    : "Long-form (16:9)"}
+              </option>
+            ))}
+          </SelectField>
         </div>
+        <Field
+          label="Local workspace path (optional)"
+          value={draft.localRelativePath ?? ""}
+          onChange={(value) =>
+            set({
+              localRelativePath: value || undefined,
+            })
+          }
+          placeholder="shared-bins/broll/mars-orbit.mp4"
+          hint="Workspace-relative path inside your Local Companion Daemon root (no .. or absolute paths)."
+        />
         {draft.storagePath ? (
           <div className="file-attached">
             <FileText size={20} />
@@ -614,7 +700,10 @@ function ResourceDialog({
         <Field
           label="Tags"
           value={tags}
-          onChange={setTags}
+          onChange={(value) => {
+            setDirty(true);
+            setTags(value);
+          }}
           placeholder="outro, approved, science"
           hint="Separate tags with commas."
         />
@@ -661,26 +750,50 @@ function ResourcePreview({
   const { resolveResourceUrl } = useStudio();
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
+  const blobRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      if (blobRef.current) {
+        URL.revokeObjectURL(blobRef.current);
+        blobRef.current = null;
+      }
+    };
+  }, []);
   const load = async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
     try {
-      setUrl(await resolveResourceUrl(resource));
+      const resolved = await resolveResourceUrl(resource);
+      if (controller.signal.aborted) {
+        if (resolved.startsWith("blob:")) URL.revokeObjectURL(resolved);
+        return;
+      }
+      if (blobRef.current) {
+        URL.revokeObjectURL(blobRef.current);
+        blobRef.current = null;
+      }
+      if (resolved.startsWith("blob:")) blobRef.current = resolved;
+      setUrl(resolved);
     } catch (error) {
-      notify(errorText(error), "error");
+      if (!controller.signal.aborted) notify(errorText(error), "error");
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   };
   return (
     <Dialog
       title={resource.title}
-      description={`${humanize(resource.category)} · ${resource.storagePath ? "Private Supabase file" : resource.url ? "External link" : "Saved note"}`}
+      description={`${humanize(resource.category)} · ${resource.localRelativePath ? "Local companion disk" : resource.storagePath ? "Private Supabase file" : resource.url ? "External link" : "Saved note"}`}
       onClose={onClose}
       wide
     >
       {!url &&
         ["image", "video", "audio"].includes(resource.kind) &&
-        (resource.storagePath || resource.url) && (
+        (resource.storagePath || resource.localRelativePath || resource.url) && (
           <div className="preview-placeholder">
             <Button
               variant="secondary"
@@ -691,7 +804,11 @@ function ResourcePreview({
             >
               {loading ? "Opening preview…" : "Load media preview"}
             </Button>
-            <p>External previews contact the linked provider.</p>
+            <p>
+              {resource.localRelativePath
+                ? "Streams locally from your paired companion daemon."
+                : "External previews contact the linked provider."}
+            </p>
           </div>
         )}
       {url && resource.kind === "image" && (
@@ -912,9 +1029,17 @@ function CharacterDialog({
           resourceIds: [],
         },
   );
+  const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
-  const set = (patch: Partial<Character>) =>
+  const set = (patch: Partial<Character>) => {
+    setDirty(true);
     setDraft((value) => ({ ...value, ...patch }));
+  };
+  const close = () => {
+    if (isSaving) return;
+    if (dirty && !window.confirm("Discard unsaved character changes?")) return;
+    onClose();
+  };
   return (
     <Dialog
       title={
@@ -923,8 +1048,9 @@ function CharacterDialog({
           : "Meet your next character."
       }
       description="These notes and linked references become part of the ChatGPT production brief."
-      onClose={onClose}
+      onClose={close}
       wide
+      busy={isSaving}
     >
       <form
         className="dialog-form"
@@ -1018,7 +1144,7 @@ function CharacterDialog({
         </div>
         {error && <ErrorMessage error={error} />}
         <div className="dialog-actions">
-          <Button variant="secondary" onPress={onClose}>
+          <Button variant="secondary" onPress={close} isDisabled={isSaving}>
             Cancel
           </Button>
           <Button className="accent-button" type="submit" isDisabled={isSaving}>

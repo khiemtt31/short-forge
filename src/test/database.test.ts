@@ -96,6 +96,15 @@ beforeAll(async () => {
       "utf8",
     ),
   );
+  await db.exec(
+    await readFile(
+      new URL(
+        "../../supabase/migrations/202611270001_phase2_hardening_and_v2_schema.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
   await db.query(
     "insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now()),($3,'other@example.org',now()),($4,$5,now())",
     [ownerId, ownerEmail, otherId, approvedId, approvedEmail],
@@ -693,5 +702,555 @@ describe("actual PostgreSQL migration, owner isolation and production atomicity"
         created.rows[0].id,
       ]),
     );
+  });
+
+  it("validates schema v2 workspaces, duplicate IDs, format bounds, references, and relative paths in SQL", async () => {
+    const current = (
+      await db.query<{ data: typeof state; revision: number }>(
+        "select data,revision from workspaces where user_id=$1",
+        [ownerId],
+      )
+    ).rows[0];
+
+    const charId = crypto.randomUUID();
+    const resId = crypto.randomUUID();
+    const linkResId = crypto.randomUUID();
+    const epV2 = createEpisode("Phase 2 v2 episode", undefined, "long_form");
+    epV2.characterIds = [charId];
+    epV2.resourceIds = [resId];
+    epV2.roughCut = {
+      clips: [
+        {
+          id: crypto.randomUUID(),
+          label: "B-roll cut",
+          track: "video",
+          beatId: epV2.beats[0].id,
+          resourceId: resId,
+          localRelativePath: "shared-bins/broll/mars.mp4",
+          inMs: 0,
+          outMs: 4000,
+          timelineStartMs: 0,
+          volume: 1,
+        },
+      ],
+      captions: [],
+    };
+    epV2.aiScenes = [
+      {
+        id: crypto.randomUUID(),
+        label: "Veo Space Orbit",
+        provider: "google_flow_veo",
+        prompt: "Slow orbital pan around glowing ice ring.",
+        referenceResourceIds: [resId],
+        takes: [
+          {
+            id: crypto.randomUUID(),
+            label: "Take 1",
+            provider: "google_flow_veo",
+            resourceId: resId,
+            localRelativePath: `episodes/${epV2.id}/takes/orbit-take1.mp4`,
+            notes: "Clean lighting",
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      },
+    ];
+
+    const tplEpisode = createEpisode("Template Short", undefined, "short");
+    tplEpisode.characterIds = [charId];
+    tplEpisode.resourceIds = [resId];
+
+    const v2Workspace = {
+      ...current.data,
+      schemaVersion: 2 as const,
+      characters: [
+        {
+          id: charId,
+          name: "Dr. Nova",
+          role: "Host",
+          personality: "Curious scientist",
+          visualNotes: "Lab coat and goggles",
+          voiceNotes: "Warm alto",
+          color: "#a78bfa",
+          resourceIds: [resId],
+        },
+      ],
+      resources: [
+        {
+          id: resId,
+          title: "Mars B-roll",
+          kind: "video" as const,
+          category: "other" as const,
+          binCategory: "broll" as const,
+          formatScope: "both" as const,
+          url: "",
+          storagePath: `${ownerId}/${crypto.randomUUID()}/mars.mp4`,
+          localRelativePath: "shared-bins/broll/mars.mp4",
+          proxyRelativePath: `episodes/${epV2.id}/proxies/mars-540p.mp4`,
+          filename: "mars.mp4",
+          mimeType: "video/mp4",
+          size: 4096,
+          notes: "Shared bin clip",
+          tags: ["mars"],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        {
+          id: linkResId,
+          title: "NASA Reference",
+          kind: "link" as const,
+          category: "reference" as const,
+          url: "https://science.nasa.gov/",
+          notes: "External source only",
+          tags: ["nasa"],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ],
+      episodes: [episode, epV2],
+      templates: [
+        {
+          id: crypto.randomUUID(),
+          name: "Oops Short Template",
+          description: "Standard template",
+          episode: tplEpisode,
+        },
+      ],
+    };
+
+    const nextRev = (
+      await asOwner(() =>
+        db.query<{ revision: number }>(
+          "select public.save_workspace($1,$2,$3) as revision",
+          [ownerId, v2Workspace, current.revision],
+        ),
+      )
+    ).rows[0].revision;
+    expect(nextRev).toBe(current.revision + 1);
+
+    const saved = (
+      await asOwner(() =>
+        db.query<{ data: unknown }>(
+          "select data from public.workspaces where user_id=$1",
+          [ownerId],
+        ),
+      )
+    ).rows[0];
+    expect(workspaceSchema.parse(saved.data).schemaVersion).toBe(2);
+
+    const expectInvalidSave = async (mutated: unknown) => {
+      await expect(
+        asOwner(() =>
+          db.query("select public.save_workspace($1,$2,$3)", [
+            ownerId,
+            mutated,
+            nextRev,
+          ]),
+        ),
+      ).rejects.toThrow("INVALID_WORKSPACE");
+    };
+
+    // Schema version bounds
+    await expectInvalidSave({ ...v2Workspace, schemaVersion: 3 });
+    await expectInvalidSave({ ...v2Workspace, schemaVersion: "2" });
+
+    // Duplicate IDs across characters, resources, episodes, templates
+    await expectInvalidSave({
+      ...v2Workspace,
+      characters: [v2Workspace.characters[0], v2Workspace.characters[0]],
+    });
+    await expectInvalidSave({
+      ...v2Workspace,
+      resources: [v2Workspace.resources[0], v2Workspace.resources[0]],
+    });
+    await expectInvalidSave({
+      ...v2Workspace,
+      episodes: [v2Workspace.episodes[0], v2Workspace.episodes[0]],
+    });
+    await expectInvalidSave({
+      ...v2Workspace,
+      templates: [v2Workspace.templates[0], v2Workspace.templates[0]],
+    });
+
+    // Episode & template-episode format, aspectRatio, and durationSeconds bounds
+    await expectInvalidSave({
+      ...v2Workspace,
+      episodes: [{ ...epV2, format: "vertical" }],
+    });
+    await expectInvalidSave({
+      ...v2Workspace,
+      episodes: [{ ...epV2, aspectRatio: "9:16" }],
+    });
+    await expectInvalidSave({
+      ...v2Workspace,
+      episodes: [{ ...epV2, durationSeconds: 43201 }],
+    });
+    await expectInvalidSave({
+      ...v2Workspace,
+      templates: [
+        {
+          ...v2Workspace.templates[0],
+          episode: { ...tplEpisode, durationSeconds: 181 },
+        },
+      ],
+    });
+    await expectInvalidSave({
+      ...v2Workspace,
+      templates: [
+        {
+          ...v2Workspace.templates[0],
+          episode: { ...tplEpisode, aspectRatio: "16:9" },
+        },
+      ],
+    });
+
+    // Dangling character / resource / template / roughCut / aiScenes references
+    const missingId = crypto.randomUUID();
+    await expectInvalidSave({
+      ...v2Workspace,
+      characters: [{ ...v2Workspace.characters[0], resourceIds: [missingId] }],
+    });
+    await expectInvalidSave({
+      ...v2Workspace,
+      episodes: [{ ...epV2, characterIds: [missingId] }],
+    });
+    await expectInvalidSave({
+      ...v2Workspace,
+      episodes: [{ ...epV2, resourceIds: [missingId] }],
+    });
+    await expectInvalidSave({
+      ...v2Workspace,
+      templates: [
+        {
+          ...v2Workspace.templates[0],
+          episode: { ...tplEpisode, characterIds: [missingId] },
+        },
+      ],
+    });
+    await expectInvalidSave({
+      ...v2Workspace,
+      templates: [
+        {
+          ...v2Workspace.templates[0],
+          episode: { ...tplEpisode, resourceIds: [missingId] },
+        },
+      ],
+    });
+    await expectInvalidSave({
+      ...v2Workspace,
+      episodes: [
+        {
+          ...epV2,
+          roughCut: {
+            ...epV2.roughCut!,
+            clips: [{ ...epV2.roughCut!.clips[0], resourceId: missingId }],
+          },
+        },
+      ],
+    });
+    await expectInvalidSave({
+      ...v2Workspace,
+      episodes: [
+        {
+          ...epV2,
+          aiScenes: [{ ...epV2.aiScenes![0], referenceResourceIds: [missingId] }],
+        },
+      ],
+    });
+
+    // Unsafe localRelativePath and proxyRelativePath rejection
+    for (const badPath of [
+      "/etc/passwd",
+      "\\server\\share\\clip.mp4",
+      "../secret.mp4",
+      "shared-bins/../secret.mp4",
+      "C:\\clip.mp4",
+      "shared-bins/clip\nname.mp4",
+    ]) {
+      await expectInvalidSave({
+        ...v2Workspace,
+        resources: [
+          { ...v2Workspace.resources[0], localRelativePath: badPath },
+          v2Workspace.resources[1],
+        ],
+      });
+      await expectInvalidSave({
+        ...v2Workspace,
+        resources: [
+          { ...v2Workspace.resources[0], proxyRelativePath: badPath },
+          v2Workspace.resources[1],
+        ],
+      });
+    }
+  });
+
+  it("verifies completed output resourceId references an owner-archived resource with storagePath in SQL", async () => {
+    const current = (
+      await db.query<{ data: typeof state; revision: number }>(
+        "select data,revision from workspaces where user_id=$1",
+        [ownerId],
+      )
+    ).rows[0];
+    const archivedResource = current.data.resources.find(
+      (res) => Boolean((res as { storagePath?: string }).storagePath),
+    )!;
+    const linkOnlyResource = current.data.resources.find(
+      (res) => !(res as { storagePath?: string }).storagePath,
+    )!;
+
+    const run = (
+      await asOwner(() =>
+        db.query<{ id: string }>(
+          "select * from public.create_production_run($1,$2,'Check result resource', $3)",
+          [ownerId, episode.id, current.revision],
+        ),
+      )
+    ).rows[0];
+
+    const missingResult = {
+      summary: "Delivered video",
+      outputs: [
+        {
+          label: "Final",
+          kind: "video",
+          url: "https://media.example.org/final.mp4",
+          resourceId: crypto.randomUUID(),
+        },
+      ],
+      notes: "",
+    };
+    await expect(
+      asOwner(() =>
+        db.query("select * from public.complete_production_run($1,$2,$3)", [
+          ownerId,
+          run.id,
+          missingResult,
+        ]),
+      ),
+    ).rejects.toMatchObject({
+      code: "22023",
+      message: expect.stringContaining("INVALID_RESULT_RESOURCE"),
+    });
+
+    const linkOnlyResult = {
+      ...missingResult,
+      outputs: [{ ...missingResult.outputs[0], resourceId: linkOnlyResource.id }],
+    };
+    await expect(
+      asOwner(() =>
+        db.query("select * from public.complete_production_run($1,$2,$3)", [
+          ownerId,
+          run.id,
+          linkOnlyResult,
+        ]),
+      ),
+    ).rejects.toMatchObject({
+      code: "22023",
+      message: expect.stringContaining("INVALID_RESULT_RESOURCE"),
+    });
+
+    for (const badResourceId of [null, ""]) {
+      await expect(
+        asOwner(() =>
+          db.query("select * from public.complete_production_run($1,$2,$3)", [
+            ownerId,
+            run.id,
+            {
+              ...missingResult,
+              outputs: [{ ...missingResult.outputs[0], resourceId: badResourceId }],
+            },
+          ]),
+        ),
+      ).rejects.toMatchObject({
+        code: "22023",
+        message: expect.stringContaining("INVALID_RESULT_RESOURCE"),
+      });
+    }
+
+    await expect(
+      asAdmin(() =>
+        db.query(
+          "select * from public.transition_production_run($1,$2,'completed',100,'Done',$3)",
+          [ownerId, run.id, missingResult],
+        ),
+      ),
+    ).rejects.toMatchObject({
+      code: "22023",
+      message: expect.stringContaining("INVALID_RESULT_RESOURCE"),
+    });
+
+    const validResult = {
+      ...missingResult,
+      outputs: [{ ...missingResult.outputs[0], resourceId: archivedResource.id }],
+    };
+    const completed = (
+      await asOwner(() =>
+        db.query<{ status: string }>(
+          "select * from public.complete_production_run($1,$2,$3)",
+          [ownerId, run.id, validResult],
+        ),
+      )
+    ).rows[0];
+    expect(completed.status).toBe("completed");
+  });
+
+  it("enforces atomic asset deletion claims against concurrent workspace re-attachment", async () => {
+    const current = (
+      await db.query<{ data: typeof state; revision: number }>(
+        "select data,revision from workspaces where user_id=$1",
+        [ownerId],
+      )
+    ).rows[0];
+    const archivedResource = current.data.resources.find(
+      (res) => Boolean((res as { storagePath?: string }).storagePath),
+    )! as { id: string; storagePath: string };
+    const targetPath = archivedResource.storagePath;
+
+    // Direct table access is denied to authenticated and anon roles.
+    await expect(
+      asOwner(() => db.query("select * from public.asset_deletion_claims")),
+    ).rejects.toThrow(/permission denied/i);
+
+    // Other users and delegated OAuth clients cannot claim or release claims.
+    await expect(
+      actor("authenticated", { sub: otherId, email: "other@example.org" }, () =>
+        db.query("select public.claim_asset_deletion($1,$2)", [
+          ownerId,
+          targetPath,
+        ]),
+      ),
+    ).rejects.toThrow("FORBIDDEN");
+    await expect(
+      actor(
+        "authenticated",
+        { sub: ownerId, email: ownerEmail, client_id: "external-client" },
+        () =>
+          db.query("select public.claim_asset_deletion($1,$2)", [
+            ownerId,
+            targetPath,
+          ]),
+      ),
+    ).rejects.toThrow("FORBIDDEN");
+
+    // Claiming while still referenced in workspaces.data->'resources' fails.
+    await expect(
+      asOwner(() =>
+        db.query("select public.claim_asset_deletion($1,$2)", [
+          ownerId,
+          targetPath,
+        ]),
+      ),
+    ).rejects.toThrow("ASSET_REFERENCED");
+
+    // Remove the resource cleanly from the workspace first.
+    const withoutResource = {
+      ...current.data,
+      characters: current.data.characters.map((ch) => ({
+        ...ch,
+        resourceIds: ch.resourceIds.filter((id) => id !== archivedResource.id),
+      })),
+      resources: current.data.resources.filter(
+        (res) => res.id !== archivedResource.id,
+      ),
+      episodes: current.data.episodes.map((ep) => ({
+        ...ep,
+        resourceIds: ep.resourceIds.filter((id) => id !== archivedResource.id),
+        roughCut: undefined,
+        aiScenes: undefined,
+      })),
+      templates: current.data.templates.map((tpl) => ({
+        ...tpl,
+        episode: {
+          ...tpl.episode,
+          resourceIds: tpl.episode.resourceIds.filter(
+            (id) => id !== archivedResource.id,
+          ),
+        },
+      })),
+    };
+
+    const revAfterRemove = (
+      await asOwner(() =>
+        db.query<{ revision: number }>(
+          "select public.save_workspace($1,$2,$3) as revision",
+          [ownerId, withoutResource, current.revision],
+        ),
+      )
+    ).rows[0].revision;
+
+    // Claim succeeds once unreferenced, and repeated claims remain idempotent.
+    await asOwner(() =>
+      db.query("select public.claim_asset_deletion($1,$2)", [
+        ownerId,
+        targetPath,
+      ]),
+    );
+    await asOwner(() =>
+      db.query("select public.claim_asset_deletion($1,$2)", [
+        ownerId,
+        targetPath,
+      ]),
+    );
+
+    // Unrelated workspace saves (without the claimed path) still succeed.
+    const unrelatedRev = (
+      await asOwner(() =>
+        db.query<{ revision: number }>(
+          "select public.save_workspace($1,$2,$3) as revision",
+          [
+            ownerId,
+            {
+              ...withoutResource,
+              channel: {
+                ...withoutResource.channel,
+                tagline: "Saved while unrelated asset deletion is claimed",
+              },
+            },
+            revAfterRemove,
+          ],
+        ),
+      )
+    ).rows[0].revision;
+
+    // A concurrent/subsequent save_workspace at latest revision cannot re-attach the claimed path.
+    const reattachAttempt = {
+      ...withoutResource,
+      resources: [...withoutResource.resources, archivedResource],
+    };
+    await expect(
+      asOwner(() =>
+        db.query("select public.save_workspace($1,$2,$3)", [
+          ownerId,
+          reattachAttempt,
+          unrelatedRev,
+        ]),
+      ),
+    ).rejects.toThrow("ASSET_REFERENCED");
+
+    // Releasing after a failed storage deletion allows retry or re-attach; re-attaching blocks subsequent claims.
+    await asOwner(() =>
+      db.query("select public.release_asset_deletion($1,$2)", [
+        ownerId,
+        targetPath,
+      ]),
+    );
+    const revAfterReattach = (
+      await asOwner(() =>
+        db.query<{ revision: number }>(
+          "select public.save_workspace($1,$2,$3) as revision",
+          [ownerId, reattachAttempt, unrelatedRev],
+        ),
+      )
+    ).rows[0].revision;
+    expect(revAfterReattach).toBe(unrelatedRev + 1);
+
+    await expect(
+      asOwner(() =>
+        db.query("select public.claim_asset_deletion($1,$2)", [
+          ownerId,
+          targetPath,
+        ]),
+      ),
+    ).rejects.toThrow("ASSET_REFERENCED");
   });
 });

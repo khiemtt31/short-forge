@@ -46,6 +46,8 @@ export const config = {
     "/api/notifications/:path*",
     "/api/auth/:path*",
     "/api/companion/:path*",
+    "/api/resources/:path*",
+    "/api/ai/:path*",
     "/connect/:path*",
   ],
 };

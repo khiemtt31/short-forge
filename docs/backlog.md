@@ -23,6 +23,23 @@ This is the living phase-one delivery ledger. Status meanings: **Implementing** 
 | VD-04 | Integrated QA, independent review, docs and release evidence | QA / Reviewer / Coordinator | Lint, types, unit tests, build, browser auth gate | Verification |
 | VD-05 | Remove demo routes, sample state, and browser workspace fallback | Coordinator / Frontend / Backend | Authenticated-only entry, empty first workspace, approved-account allowlist | Local verified |
 
+## Phase 2 backlog (Local verified — external cloud setup/verification pending)
+
+Status **Local verified** means implementation and local automated/browser verification passed; hosted Supabase migrations, Vercel production deployment, and live Google/ChatGPT/Dreamina/Flow checks remain pending external acceptance.
+
+| ID    | Outcome                                                                 | Role                        | Acceptance reference                                                        | Status         |
+| ----- | ----------------------------------------------------------------------- | --------------------------- | --------------------------------------------------------------------------- | -------------- |
+| V2-01 | Phase 1 hardening: split migration gate, `login_hint`, SQL/import parity, MCP hints/scopes, atomic delete | Coordinator / Backend / Integration | `00-CURRENT-STATE.md` findings resolved; lint/typecheck/tests/build pass | Local verified |
+| V2-02 | `WorkspaceRepository` seam + browser OPFS/IndexedDB offline draft/cache store | Coordinator / Frontend      | P14; offline edits survive reload; schema v1/v2 parse tests                 | Local verified |
+| V2-03 | Supabase sync coordinator + side-by-side optimistic conflict merge UI   | Frontend / Backend          | P14; local vs. cloud/MCP 409 conflict merge preserves both sides cleanly    | Local verified |
+| V2-04 | Local Companion Daemon (`127.0.0.1`) with pairing token & path jail     | Backend / Integration       | P16; traversal/origin rejection, safe byte-range streaming                  | Local verified |
+| V2-05 | Native FFmpeg media probe, proxy/thumbnail worker & rough-cut render    | Backend / Integration       | P16; >100 MiB indexing, cancellable proxy/render jobs                       | Local verified |
+| V2-06 | Centralized cross-format edit hub (B-roll, SFX, music, overlays, hooks) | Frontend / Coordinator      | P15; shared assets filterable and attachable across Shorts & long-form      | Local verified |
+| V2-07 | Storyboard-linked rough-cut timeline & multi-take A/B comparison        | Frontend                    | P15; trim/beat mapping without mutating storyboard script                   | Local verified |
+| V2-08 | CapCut handoff exporter (ordered bins, `.srt`, timeline manifest/EDL)   | Integration / Frontend      | P16; valid CapCut package export verified on Short & long-form fixtures     | Local verified |
+| V2-09 | Multi-provider AI scene pipeline (Dreamina + Google Flow/Veo handoff + optional BYO Gemini API) | Integration / Backend | P17; v1 `dreamina` preservation, Flow/Veo prompt packs, server-only optional API | Local verified |
+| V2-10 | Authenticated Playwright QA suite (desktop/mobile, keyboard, reduced motion, conflict, daemon mocks) | QA / Reviewer | All P01–P17 local automated + browser checks and independent review         | Local verified |
+
 ## Definition of ready
 
 A backlog item identifies the user outcome, affected contracts, file owner, acceptance criteria, and required provider access. Resolve unclear product decisions using the established scope before broadening the app.
@@ -37,4 +54,4 @@ After the initial release, track bugs with reproduction steps and expected behav
 
 Local verification on 2026-11-08: strict lint, TypeScript, 101 automated tests (including both PostgreSQL migrations), and production build passed. Final browser evidence is in [acceptance](acceptance.md). SF-12 and SF-13 remain part of phase-one acceptance; they need owner account configuration and a real public deployment.
 
-Videlity verification on 2026-11-14 is historical baseline evidence. The authenticated-only workspace verification on 2026-11-15 supersedes its demo/browser claims; current commands and remaining hosted checks are recorded in [acceptance](acceptance.md). Hosted migration, real companion consent/import, generation, and deployment remain external acceptance, not inferred from local tests.
+Videlity verification on 2026-11-14 is historical baseline evidence. The authenticated-only workspace verification on 2026-11-15 superseded its demo/browser claims, and Phase 2 local verification on 2026-11-27 (`V2-01` through `V2-10`, plus GitHub `production` environment and `main` branch protection API setup) is recorded in [acceptance](acceptance.md). Hosted migration on the unpaused Supabase `videlity` project, real companion consent/import, live Dreamina/Flow/Veo generation, and production Vercel deployment remain external acceptance steps, not inferred from local tests.

@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       options: {
         redirectTo: callback.toString(),
         skipBrowserRedirect: true,
-        queryParams: { prompt: "select_account", login_hint: env.ownerEmail },
+        queryParams: { prompt: "select_account" },
       },
     });
     if (error || !data.url)

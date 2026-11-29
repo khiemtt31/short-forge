@@ -33,3 +33,14 @@ The application retains title, description, hashtags, a planning date, published
 ## External dependencies
 
 Supabase configuration, Google consent, ChatGPT custom-connection availability, and Dreamina access require the owner's accounts. The companion connects tools to the separate ChatGPT session. It does not transfer ChatGPT cookies, embed chatgpt.com, or grant the Vercel app ChatGPT inference rights. [Architecture](architecture.md) records this boundary.
+
+## Phase 2 planned journeys (target, not yet implemented)
+
+Owner-confirmed Phase 2 capabilities are specified in [Phase 2 target architecture](development/01-PHASE2-ARCHITECTURE.md). Phase 2 remains strictly **owner-only** on Vercel (`OWNER_EMAIL` allowlist) as a daily personal production testbed before any future multi-user expansion:
+
+| ID  | Journey | Target acceptance criterion |
+| --- | --- | --- |
+| P14 | Hybrid local-first storage & conflict resolution | Drafts and media save locally (daemon disk or browser OPFS) and sync with Supabase using optimistic revisions. Concurrent local/cloud edits trigger a non-destructive side-by-side merge prompt rather than silent overwrites. |
+| P15 | Centralized cross-format edit hub | B-roll, SFX, music beds, overlays, hooks, and AI takes live in shared cross-format bins reusable across both Shorts (9:16) and long-form (16:9) episodes, with multi-take comparison and rough-cut beat mapping. |
+| P16 | Local FFmpeg daemon & CapCut handoff | A paired loopback daemon (`127.0.0.1`) indexes >100 MiB local files, builds proxies/thumbnails/rough-cut MP4 previews via native FFmpeg, and exports a structured CapCut handoff package (organized bins, `.srt` captions, timeline interchange, and manifest). |
+| P17 | Multi-provider AI video (Dreamina + Google Flow/Veo) | Episodes support unified per-scene prompt plans for Dreamina (via ChatGPT MCP) and Google Flow/Veo (via authorized external session handoff + clip re-import), plus an optional server-only BYO Gemini/Vertex AI API path without spoofing consumer Google sessions. |

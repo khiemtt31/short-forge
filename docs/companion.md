@@ -6,7 +6,7 @@ This connection authenticates ChatGPT to Videlity. It is separate from “Sign i
 
 ## One-time setup
 
-1. Complete [environment](environment.md), [database](database.md), and [deployment](deployment.md) setup. Apply all three migrations in order, including `202611140001_videlity_video_formats.sql`; existing installations apply only pending migrations. Use the final stable HTTPS origin.
+1. Complete [environment](environment.md), [database](database.md), and [deployment](deployment.md) setup. Apply all four migrations in order, including `202611140001_videlity_video_formats.sql` and `202611150001_approved_google_accounts.sql`; existing installations apply only pending migrations. Use the final stable HTTPS origin.
 2. In Supabase Auth, use an asymmetric JWT signing key. Enable the native OAuth 2.1 server and dynamic client registration. Set the Site URL to the Videlity origin and authorization path to `/connect/consent`.
 3. Configure the exact `https://YOUR-REAL-APP/api/mcp` audience in `shortforge_auth_config` and enable `public.custom_access_token_hook`, as described in [database setup](database.md).
 4. Check `https://YOUR-REAL-APP/.well-known/oauth-protected-resource/api/mcp`. Its `resource` must exactly match the MCP URL. The authorization server is your Supabase project's `/auth/v1` issuer.

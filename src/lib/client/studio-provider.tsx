@@ -12,6 +12,7 @@ import {
 } from "react";
 import {
   MAX_PRODUCTION_BRIEF_LENGTH,
+  buildCapCutManifest,
   buildProductionBrief,
   notificationSchema,
   productionReadiness,
@@ -19,6 +20,7 @@ import {
   runResultSchema,
   safeUrlSchema,
   workspaceSchema,
+  type Episode,
   type ProductionRun,
   type Resource,
   type RunResult,
@@ -27,13 +29,57 @@ import {
   type WorkspaceNotification,
 } from "@/lib/domain";
 import { createWorkspace } from "@/lib/seed";
+import {
+  cancelDaemonJob,
+  checkDaemonHealth,
+  exportDaemonCapCutPackage,
+  fetchDaemonMediaBlobUrl,
+  getDaemonJobStatus,
+  indexDaemonMedia,
+  listDaemonMedia,
+  normalizeDaemonUrl,
+  startDaemonProxyJob,
+  startDaemonRoughCutJob,
+  writeDaemonWorkspace,
+  type CapCutExportResult,
+  type DaemonJob,
+  type DaemonMediaFile,
+  type DaemonMediaInfo,
+} from "./daemon-client";
+import { readLocalWorkspace, writeLocalWorkspace } from "./opfs-store";
 
 type User = { id: string; email: string };
+export type SyncStatus =
+  | "synced"
+  | "local_ahead"
+  | "remote_ahead"
+  | "conflict"
+  | "offline";
+export type ConflictState = {
+  local: Workspace;
+  remote: Workspace;
+  remoteRevision: number;
+  baseRevision: number;
+};
+export type DaemonState = {
+  connected: boolean;
+  url: string;
+  rootDir: string | null;
+  ffmpegAvailable: boolean;
+  ffprobeAvailable: boolean;
+  hasToken: boolean;
+  error: string | null;
+};
+
 type Studio = {
   workspace: Workspace;
   runs: ProductionRun[];
   notifications: WorkspaceNotification[];
   mode: "cloud";
+  syncStatus: SyncStatus;
+  conflict: ConflictState | null;
+  conflictVersion: number;
+  daemon: DaemonState;
   isLoading: boolean;
   isSaving: boolean;
   error: string | null;
@@ -42,6 +88,38 @@ type Studio = {
   revision: number;
   lastSaved: string | null;
   updateWorkspace: (next: Workspace) => Promise<void>;
+  resolveConflict: (
+    merged: Workspace,
+    strategy: "use_merged" | "take_remote",
+  ) => Promise<void>;
+  dismissConflict: () => void;
+  syncNow: () => Promise<void>;
+  pairDaemon: (url: string, token: string) => Promise<void>;
+  disconnectDaemon: () => void;
+  listLocalMedia: () => Promise<DaemonMediaFile[]>;
+  indexLocalMedia: (relativePath: string) => Promise<DaemonMediaInfo>;
+  fetchLocalMediaBlobUrl: (
+    relativePath: string,
+    signal?: AbortSignal,
+  ) => Promise<string>;
+  startProxyJob: (
+    relativePath: string,
+    episodeId: string,
+  ) => Promise<DaemonJob>;
+  startRoughCutJob: (
+    episodeId: string,
+    clips: {
+      relativePath: string;
+      track?: "video" | "overlay" | "audio";
+      inMs: number;
+      outMs: number;
+      volume?: number;
+    }[],
+    outputName: string,
+  ) => Promise<DaemonJob>;
+  getDaemonJob: (jobId: string) => Promise<DaemonJob>;
+  cancelDaemonJob: (jobId: string) => Promise<void>;
+  exportCapCutToDaemon: (episode: Episode) => Promise<CapCutExportResult>;
   queueRun: (episodeId: string) => Promise<ProductionRun>;
   cancelRun: (id: string) => Promise<void>;
   completeRun: (id: string, result: RunResult) => Promise<void>;
@@ -57,7 +135,10 @@ type Studio = {
     mimeType: string;
     size: number;
   }>;
-  resolveResourceUrl: (resource: Resource) => Promise<string>;
+  resolveResourceUrl: (
+    resource: Resource,
+    signal?: AbortSignal,
+  ) => Promise<string>;
   clearError: () => void;
   deleteStoredFile: (path: string) => Promise<void>;
 };
@@ -67,6 +148,7 @@ export class StudioError extends Error {
   constructor(
     message: string,
     public status = 0,
+    public code?: string,
   ) {
     super(message);
     this.name = "StudioError";
@@ -91,6 +173,7 @@ async function api<T>(url: string, options: RequestInit = {}): Promise<T> {
         ? "This workspace changed in another tab or session. Your edits are still here. Export them or copy them before refreshing, then reapply your changes."
         : payload.error || "The studio could not reach the server. Try again.",
       response.status,
+      typeof payload.code === "string" ? payload.code : undefined,
     );
   return payload as T;
 }
@@ -111,6 +194,8 @@ function browserSupabase() {
   });
 }
 
+const DEFAULT_DAEMON_URL = "http://127.0.0.1:47821";
+
 export function StudioProvider({
   children,
 }: {
@@ -130,15 +215,77 @@ export function StudioProvider({
   );
   const [user, setUser] = useState<User | null>(null);
   const [revision, setRevision] = useState(0);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("synced");
+  const [conflict, setConflict] = useState<ConflictState | null>(null);
+  const [conflictVersion, setConflictVersion] = useState(0);
+  const [daemon, setDaemon] = useState<DaemonState>({
+    connected: false,
+    url: DEFAULT_DAEMON_URL,
+    rootDir: null,
+    ffmpegAvailable: false,
+    ffprobeAvailable: false,
+    hasToken: false,
+    error: null,
+  });
+  // Pairing token stays strictly in memory (never localStorage or logs).
+  const daemonAuthRef = useRef<{ url: string; token: string }>({
+    url: DEFAULT_DAEMON_URL,
+    token: "",
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const busy = useRef(false);
-  const current = useRef({ workspace, runs, notifications, revision });
+  const current = useRef({
+    workspace,
+    runs,
+    notifications,
+    revision,
+    syncStatus,
+    conflict,
+    user,
+  });
   useEffect(() => {
-    current.current = { workspace, runs, notifications, revision };
-  }, [workspace, runs, notifications, revision]);
+    current.current = {
+      workspace,
+      runs,
+      notifications,
+      revision,
+      syncStatus,
+      conflict,
+      user,
+    };
+  }, [workspace, runs, notifications, revision, syncStatus, conflict, user]);
+
+  const persistLocalMirror = useCallback(
+    async (
+      userId: string,
+      state: Workspace,
+      baseRevision: number,
+      dirtyLocal: boolean,
+    ) => {
+      await writeLocalWorkspace({
+        userId,
+        state,
+        baseRevision,
+        dirtyLocal,
+        updatedAt: new Date().toISOString(),
+      });
+      if (daemonAuthRef.current.token) {
+        try {
+          await writeDaemonWorkspace(
+            daemonAuthRef.current.url,
+            daemonAuthRef.current.token,
+            { state, baseRevision, dirtyLocal },
+          );
+        } catch {
+          /* Local daemon mirror is best-effort while paired. */
+        }
+      }
+    },
+    [],
+  );
 
   const receiveEnvelope = useCallback(
     (envelope: WorkspaceEnvelope, includeWorkspace: boolean) => {
@@ -155,6 +302,7 @@ export function StudioProvider({
         .parse(envelope.notifications);
       current.current.runs = nextRuns;
       current.current.notifications = nextNotifications;
+      current.current.user = envelope.user;
       setRuns(nextRuns);
       setNotifications(nextNotifications);
       setUser(envelope.user);
@@ -165,7 +313,48 @@ export function StudioProvider({
   const refresh = useCallback(async () => {
     try {
       const envelope = await api<WorkspaceEnvelope>("/api/workspace");
+      const remote = workspaceSchema.parse(envelope.state);
+
+      if (current.current.syncStatus === "conflict") {
+        receiveEnvelope(envelope, false);
+        setConflict({
+          local: current.current.conflict?.local ?? current.current.workspace,
+          remote,
+          remoteRevision: envelope.revision,
+          baseRevision:
+            current.current.conflict?.baseRevision ?? current.current.revision,
+        });
+        setSyncStatus("conflict");
+        return;
+      }
+
+      if (current.current.syncStatus === "local_ahead") {
+        receiveEnvelope(envelope, false);
+        if (envelope.revision !== current.current.revision) {
+          setConflict({
+            local: current.current.workspace,
+            remote,
+            remoteRevision: envelope.revision,
+            baseRevision: current.current.revision,
+          });
+          setSyncStatus("conflict");
+        } else {
+          setError(
+            "Local offline edits are ahead of Supabase. Use Sync now to upload them.",
+          );
+        }
+        return;
+      }
+
       receiveEnvelope(envelope, true);
+      setSyncStatus("synced");
+      setConflict(null);
+      await persistLocalMirror(
+        envelope.user.id,
+        remote,
+        envelope.revision,
+        false,
+      );
       setError(null);
     } catch (cause) {
       const message =
@@ -173,7 +362,7 @@ export function StudioProvider({
       setError(message);
       throw cause;
     }
-  }, [receiveEnvelope]);
+  }, [persistLocalMirror, receiveEnvelope]);
 
   useEffect(() => {
     let disposed = false;
@@ -185,8 +374,72 @@ export function StudioProvider({
           error?: string;
         }>("/api/auth");
         if (auth.user) {
-          const envelope = await api<WorkspaceEnvelope>("/api/workspace");
-          if (!disposed) receiveEnvelope(envelope, true);
+          try {
+            const envelope = await api<WorkspaceEnvelope>("/api/workspace");
+            if (disposed) return;
+            const localRecord = await readLocalWorkspace(auth.user.id);
+            if (localRecord?.dirtyLocal) {
+              if (localRecord.baseRevision === envelope.revision) {
+                receiveEnvelope(envelope, false);
+                current.current.workspace = localRecord.state;
+                current.current.revision = envelope.revision;
+                current.current.syncStatus = "local_ahead";
+                setWorkspace(localRecord.state);
+                setRevision(envelope.revision);
+                setSyncStatus("local_ahead");
+              } else {
+                const remote = workspaceSchema.parse(envelope.state);
+                receiveEnvelope(envelope, true);
+                current.current.syncStatus = "conflict";
+                setSyncStatus("conflict");
+                setConflict({
+                  local: localRecord.state,
+                  remote,
+                  remoteRevision: envelope.revision,
+                  baseRevision: localRecord.baseRevision,
+                });
+              }
+            } else {
+              receiveEnvelope(envelope, true);
+              current.current.syncStatus = "synced";
+              setSyncStatus("synced");
+              await writeLocalWorkspace({
+                userId: auth.user.id,
+                state: workspaceSchema.parse(envelope.state),
+                baseRevision: envelope.revision,
+                dirtyLocal: false,
+                updatedAt: new Date().toISOString(),
+              });
+            }
+          } catch (workspaceCause) {
+            if (disposed) return;
+            if (
+              workspaceCause instanceof StudioError &&
+              [401, 403].includes(workspaceCause.status)
+            ) {
+              throw workspaceCause;
+            }
+            const localRecord = await readLocalWorkspace(auth.user.id);
+            if (localRecord) {
+              current.current.workspace = localRecord.state;
+              current.current.revision = localRecord.baseRevision;
+              current.current.user = auth.user;
+              current.current.syncStatus = localRecord.dirtyLocal
+                ? "local_ahead"
+                : "offline";
+              setWorkspace(localRecord.state);
+              setRevision(localRecord.baseRevision);
+              setUser(auth.user);
+              setSyncStatus(
+                localRecord.dirtyLocal ? "local_ahead" : "offline",
+              );
+              setError(
+                "Working offline from your local hybrid store. Changes will sync when Supabase reconnects.",
+              );
+            } else {
+              throw workspaceCause;
+            }
+          }
         } else if (!auth.configured && !disposed) {
           setError(
             auth.error ||
@@ -321,21 +574,322 @@ export function StudioProvider({
           throw new StudioError(
             "Cancel the episode's active production run before deleting it.",
           );
-        const response = await api<{ revision: number }>("/api/workspace", {
-          method: "PUT",
-          body: JSON.stringify({
-            state: validated.data,
-            expectedRevision: current.current.revision,
-          }),
-        });
-        const nextRevision = response.revision;
-        setLastSaved(new Date().toISOString());
-        current.current.workspace = validated.data;
-        current.current.revision = nextRevision;
-        setWorkspace(validated.data);
-        setRevision(nextRevision);
+
+        const activeUser = current.current.user;
+
+        try {
+          const response = await api<{ revision: number }>("/api/workspace", {
+            method: "PUT",
+            body: JSON.stringify({
+              state: validated.data,
+              expectedRevision: current.current.revision,
+            }),
+          });
+          const nextRevision = response.revision;
+          setLastSaved(new Date().toISOString());
+          current.current.workspace = validated.data;
+          current.current.revision = nextRevision;
+          current.current.syncStatus = "synced";
+          setWorkspace(validated.data);
+          setRevision(nextRevision);
+          setSyncStatus("synced");
+          setConflict(null);
+          if (activeUser) {
+            await persistLocalMirror(
+              activeUser.id,
+              validated.data,
+              nextRevision,
+              false,
+            );
+          }
+        } catch (cause) {
+          const isVersionConflict =
+            cause instanceof StudioError &&
+            cause.status === 409 &&
+            (!cause.code || cause.code === "WORKSPACE_CONFLICT");
+          if (isVersionConflict) {
+            let remote = current.current.workspace;
+            let remoteRevision = current.current.revision;
+            try {
+              const latest = await api<WorkspaceEnvelope>("/api/workspace");
+              remote = workspaceSchema.parse(latest.state);
+              remoteRevision = latest.revision;
+            } catch {
+              /* Fall back to last known remote snapshot if fetch fails. */
+            }
+            if (activeUser) {
+              await persistLocalMirror(
+                activeUser.id,
+                validated.data,
+                current.current.revision,
+                true,
+              );
+            }
+            current.current.syncStatus = "conflict";
+            setSyncStatus("conflict");
+            setConflict({
+              local: validated.data,
+              remote,
+              remoteRevision,
+              baseRevision: current.current.revision,
+            });
+            throw cause;
+          }
+          const isOfflineOutage =
+            !(cause instanceof StudioError) ||
+            cause.status === 503 ||
+            cause.status === 0;
+          if (isOfflineOutage && activeUser) {
+            await persistLocalMirror(
+              activeUser.id,
+              validated.data,
+              current.current.revision,
+              true,
+            );
+            current.current.workspace = validated.data;
+            current.current.syncStatus = "local_ahead";
+            setWorkspace(validated.data);
+            setSyncStatus("local_ahead");
+            setLastSaved(new Date().toISOString());
+            return;
+          }
+          throw cause;
+        }
       }),
-    [mutate],
+    [mutate, persistLocalMirror],
+  );
+
+  const resolveConflict = useCallback(
+    (merged: Workspace, strategy: "use_merged" | "take_remote") =>
+      mutate(async () => {
+        const activeConflict = current.current.conflict;
+        if (!activeConflict) return;
+        const target =
+          strategy === "take_remote" ? activeConflict.remote : merged;
+        const parsed = workspaceSchema.parse(target);
+        const activeUser = current.current.user;
+        if (strategy === "take_remote") {
+          current.current.workspace = parsed;
+          current.current.revision = activeConflict.remoteRevision;
+          current.current.syncStatus = "synced";
+          current.current.conflict = null;
+          setWorkspace(parsed);
+          setRevision(activeConflict.remoteRevision);
+          setSyncStatus("synced");
+          setConflict(null);
+          setConflictVersion((value) => value + 1);
+          if (activeUser) {
+            await persistLocalMirror(
+              activeUser.id,
+              parsed,
+              activeConflict.remoteRevision,
+              false,
+            );
+          }
+          return;
+        }
+        try {
+          const response = await api<{ revision: number }>("/api/workspace", {
+            method: "PUT",
+            body: JSON.stringify({
+              state: parsed,
+              expectedRevision: activeConflict.remoteRevision,
+            }),
+          });
+          current.current.workspace = parsed;
+          current.current.revision = response.revision;
+          current.current.syncStatus = "synced";
+          current.current.conflict = null;
+          setWorkspace(parsed);
+          setRevision(response.revision);
+          setSyncStatus("synced");
+          setConflict(null);
+          setConflictVersion((value) => value + 1);
+          setLastSaved(new Date().toISOString());
+          if (activeUser) {
+            await persistLocalMirror(
+              activeUser.id,
+              parsed,
+              response.revision,
+              false,
+            );
+          }
+        } catch (cause) {
+          const isVersionConflict =
+            cause instanceof StudioError &&
+            cause.status === 409 &&
+            (!cause.code || cause.code === "WORKSPACE_CONFLICT");
+          if (isVersionConflict) {
+            let remote = activeConflict.remote;
+            let remoteRevision = activeConflict.remoteRevision;
+            try {
+              const latest = await api<WorkspaceEnvelope>("/api/workspace");
+              remote = workspaceSchema.parse(latest.state);
+              remoteRevision = latest.revision;
+            } catch {
+              /* Retain existing remote snapshot if refresh fails. */
+            }
+            const refreshedConflict = {
+              local: parsed,
+              remote,
+              remoteRevision,
+              baseRevision: activeConflict.baseRevision,
+            };
+            current.current.conflict = refreshedConflict;
+            setConflict(refreshedConflict);
+            throw new StudioError(
+              "Cloud workspace changed again while merging. Review the refreshed Cloud/MCP diff and apply again.",
+              409,
+              "WORKSPACE_CONFLICT",
+            );
+          }
+          throw cause;
+        }
+      }),
+    [mutate, persistLocalMirror],
+  );
+
+  const dismissConflict = useCallback(() => {
+    setConflict(null);
+  }, []);
+
+  const syncNow = useCallback(async () => {
+    if (current.current.syncStatus === "local_ahead") {
+      await updateWorkspace(current.current.workspace);
+      return;
+    }
+    await refresh();
+  }, [refresh, updateWorkspace]);
+
+  const pairDaemon = useCallback(async (url: string, token: string) => {
+    const normalized = normalizeDaemonUrl(url);
+    const trimmed = token.trim();
+    if (!trimmed) {
+      throw new StudioError("Paste the pairing token printed by your Local Companion Daemon.");
+    }
+    try {
+      const health = await checkDaemonHealth(normalized, trimmed);
+      daemonAuthRef.current = { url: normalized, token: trimmed };
+      setDaemon({
+        connected: Boolean(health.ok),
+        url: normalized,
+        rootDir: health.rootDir,
+        ffmpegAvailable: Boolean(health.ffmpegAvailable),
+        ffprobeAvailable: Boolean(health.ffprobeAvailable),
+        hasToken: true,
+        error: null,
+      });
+    } catch (cause) {
+      const message =
+        cause instanceof Error
+          ? cause.message
+          : "Could not reach Local Companion Daemon.";
+      setDaemon((prev) => ({
+        ...prev,
+        connected: false,
+        url: normalized,
+        error: message,
+      }));
+      throw new StudioError(message);
+    }
+  }, []);
+
+  const disconnectDaemon = useCallback(() => {
+    daemonAuthRef.current = { url: DEFAULT_DAEMON_URL, token: "" };
+    setDaemon({
+      connected: false,
+      url: DEFAULT_DAEMON_URL,
+      rootDir: null,
+      ffmpegAvailable: false,
+      ffprobeAvailable: false,
+      hasToken: false,
+      error: null,
+    });
+  }, []);
+
+  const requirePairedDaemon = useCallback(() => {
+    if (!daemonAuthRef.current.token) {
+      throw new StudioError(
+        "Connect your Local Companion Daemon in Channel & settings first.",
+      );
+    }
+    return daemonAuthRef.current;
+  }, []);
+
+  const listLocalMedia = useCallback(async () => {
+    const { url, token } = requirePairedDaemon();
+    return listDaemonMedia(url, token);
+  }, [requirePairedDaemon]);
+
+  const indexLocalMedia = useCallback(
+    async (relativePath: string) => {
+      const { url, token } = requirePairedDaemon();
+      return indexDaemonMedia(url, token, relativePath);
+    },
+    [requirePairedDaemon],
+  );
+
+  const fetchLocalMediaBlobUrl = useCallback(
+    async (relativePath: string, signal?: AbortSignal) => {
+      const { url, token } = requirePairedDaemon();
+      return fetchDaemonMediaBlobUrl(url, token, relativePath, signal);
+    },
+    [requirePairedDaemon],
+  );
+
+  const startProxyJob = useCallback(
+    async (relativePath: string, episodeId: string) => {
+      const { url, token } = requirePairedDaemon();
+      return startDaemonProxyJob(url, token, relativePath, episodeId);
+    },
+    [requirePairedDaemon],
+  );
+
+  const startRoughCutJob = useCallback(
+    async (
+      episodeId: string,
+      clips: {
+        relativePath: string;
+        track?: "video" | "overlay" | "audio";
+        inMs: number;
+        outMs: number;
+        volume?: number;
+      }[],
+      outputName: string,
+    ) => {
+      const { url, token } = requirePairedDaemon();
+      return startDaemonRoughCutJob(url, token, {
+        episodeId,
+        clips,
+        outputName,
+      });
+    },
+    [requirePairedDaemon],
+  );
+
+  const getDaemonJob = useCallback(
+    async (jobId: string) => {
+      const { url, token } = requirePairedDaemon();
+      return getDaemonJobStatus(url, token, jobId);
+    },
+    [requirePairedDaemon],
+  );
+
+  const cancelDaemonJobAction = useCallback(
+    async (jobId: string) => {
+      const { url, token } = requirePairedDaemon();
+      await cancelDaemonJob(url, token, jobId);
+    },
+    [requirePairedDaemon],
+  );
+
+  const exportCapCutToDaemon = useCallback(
+    async (episode: Episode) => {
+      const { url, token } = requirePairedDaemon();
+      const manifest = buildCapCutManifest(episode, current.current.workspace);
+      return exportDaemonCapCutPackage(url, token, episode.id, manifest);
+    },
+    [requirePairedDaemon],
   );
 
   const queueRun = useCallback(
@@ -459,11 +1013,23 @@ export function StudioProvider({
   }, []);
   const signOut = useCallback(async () => {
     await api("/api/auth/sign-out", { method: "POST" });
+    daemonAuthRef.current = { url: DEFAULT_DAEMON_URL, token: "" };
+    setDaemon({
+      connected: false,
+      url: DEFAULT_DAEMON_URL,
+      rootDir: null,
+      ffmpegAvailable: false,
+      ffprobeAvailable: false,
+      hasToken: false,
+      error: null,
+    });
     setUser(null);
     setWorkspace(createWorkspace());
     setRuns([]);
     setNotifications([]);
     setRevision(0);
+    setSyncStatus("synced");
+    setConflict(null);
     setLastSaved(null);
   }, []);
   const uploadFile = useCallback(
@@ -495,17 +1061,24 @@ export function StudioProvider({
     },
     [],
   );
-  const resolveResourceUrl = useCallback(async (resource: Resource) => {
-    if (resource.storagePath)
-      return (
-        await api<{ url: string }>(
-          `/api/assets?path=${encodeURIComponent(resource.storagePath)}`,
-        )
-      ).url;
-    if (!resource.url)
-      throw new StudioError("This resource contains notes only.");
-    return safeUrlSchema.parse(resource.url);
-  }, []);
+  const resolveResourceUrl = useCallback(
+    async (resource: Resource, signal?: AbortSignal) => {
+      if (resource.storagePath)
+        return (
+          await api<{ url: string }>(
+            `/api/assets?path=${encodeURIComponent(resource.storagePath)}`,
+            { signal },
+          )
+        ).url;
+      if (resource.localRelativePath) {
+        return fetchLocalMediaBlobUrl(resource.localRelativePath, signal);
+      }
+      if (!resource.url)
+        throw new StudioError("This resource contains notes only.");
+      return safeUrlSchema.parse(resource.url);
+    },
+    [fetchLocalMediaBlobUrl],
+  );
 
   const deleteStoredFile = useCallback(
     async (path: string) => {
@@ -524,6 +1097,10 @@ export function StudioProvider({
         runs,
         notifications,
         mode,
+        syncStatus,
+        conflict,
+        conflictVersion,
+        daemon,
         isLoading,
         isSaving,
         error,
@@ -532,6 +1109,19 @@ export function StudioProvider({
         revision,
         lastSaved,
         updateWorkspace,
+        resolveConflict,
+        dismissConflict,
+        syncNow,
+        pairDaemon,
+        disconnectDaemon,
+        listLocalMedia,
+        indexLocalMedia,
+        fetchLocalMediaBlobUrl,
+        startProxyJob,
+        startRoughCutJob,
+        getDaemonJob,
+        cancelDaemonJob: cancelDaemonJobAction,
+        exportCapCutToDaemon,
         queueRun,
         cancelRun,
         completeRun,

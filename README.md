@@ -1,58 +1,62 @@
 # Videlity
 
-An English-only production hub for **Oops Protocol YouTube Shorts and long-form videos**: ideas, characters, reference assets, sourced facts, storyboards, Dreamina prompts, production handoffs, and returned results in one workspace.
+A private, English-only production hub for **Oops Protocol YouTube Shorts (`9:16`) and long-form (`16:9`) videos** — combining hybrid offline-first storage, centralized edit bins, a local FFmpeg companion daemon, rough-cut timeline + CapCut handoff, and multi-provider AI scene planning.
 
-Built with Next.js App Router, TypeScript, HeroUI, Motion, and Supabase. The hosted workspace is private to the explicitly approved Google accounts.
+Built with Next.js App Router, TypeScript, HeroUI, Motion, and Supabase, locked down to approved owner accounts (`OWNER_EMAIL`).
+
+## Quick access links
+
+| Resource | Link | Notes |
+| --- | --- | --- |
+| **Production App** | [videlity.vercel.app](https://videlity.vercel.app) | Owner Google sign-in required; private workspace |
+| **Local Studio** | [localhost:3000](http://localhost:3000) | After `npm run dev` with `.env.local` |
+| **GitHub Repo & Actions** | [khiemtt31/short-forge](https://github.com/khiemtt31/short-forge/actions) | PR checks (`Application CI`, `Database CI`) & manual migrations |
+| **Vercel Project** | [videlity on Vercel](https://vercel.com/ttkhiem310503-gmailcoms-projects/videlity) | Auto-deploys `main` on Node.js 22 |
+| **Supabase Project** | [videlity (`mrvlgbzsfzecgjmmldfi`)](https://supabase.com/dashboard/project/mrvlgbzsfzecgjmmldfi) | Postgres, Auth, Storage (`shortforge-assets`), OAuth |
 
 ## Run locally
 
-Use Node.js 22.12 or newer within the Node 22 line and npm. From the repository root:
+Requires **Node.js 22** (`.nvmrc`) and `npm`. Optional local video processing also uses `ffmpeg` and `ffprobe`.
 
 ```sh
 npm install
-cp .virtual.env .env.local
+cp .virtual.env .env.local   # Add your Supabase URL, keys, and OWNER_EMAIL
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Review [`.virtual.env`](.virtual.env) before adding credentials. The app does not open a sample workspace when cloud configuration is missing; configure Supabase and sign in with an approved Google account. Follow [environment setup](docs/environment.md) and [database setup](docs/database.md) for the private workspace.
+To use the **Local Companion Daemon** (files over `100 MiB` up to `50 GiB`, FFmpeg proxy/rough-cut rendering, and two-layer CapCut export packages) from either localhost or production:
 
-Supabase is the canonical store for workspace records, production state, and private assets. The app does not use browser `localStorage` as workspace storage and does not currently request Google Drive access. A future Drive backup can use a dedicated OAuth flow and an app-owned `/videlity` folder without placing Google tokens in browser storage.
+```sh
+npm run daemon -- --app-url=https://videlity.vercel.app
+```
 
-## ChatGPT Plus and Dreamina
+Copy the loopback URL (`http://127.0.0.1:47821`) and pairing token printed by the daemon into **Studio → Channel & settings**.
 
-The companion links your **separate ChatGPT session** to Videlity through authenticated MCP tools. Prepare a brief here, brainstorm and execute in ChatGPT using your authorized Dreamina workflow, then report actual progress/results back to the app. Where the external session can transfer downloaded files, the companion can archive originals directly into private Supabase Storage and return durable resource IDs. [Connect the companion](docs/companion.md).
+## Key capabilities
 
-ChatGPT itself is not embedded. Hosted use of ChatGPT plan inference requires OpenAI access; having a Plus subscription alone does not provision that access. No OpenAI API key, ChatGPT cookies, or Dreamina credentials are collected by this repository. See [integration boundaries](docs/architecture.md#integration-boundaries).
+- **Hybrid storage & offline sync:** Drafts save to browser OPFS/IndexedDB when offline (`Local ahead`) and sync cleanly with Supabase using optimistic revisions + side-by-side merge UI (`ConflictMergeDialog`).
+- **Centralized Edit Hub:** Reusable cross-format bins (`B-roll`, `SFX`, `Music`, `Overlay`, `Hook`, `Character ref`, `AI take`, `Voiceover`, `Other`) shared across Shorts (`5–180s`) and long-form (`5–43,200s`) episodes.
+- **Rough-cut timeline & CapCut export:** Non-destructive storyboard-linked clips, local FFmpeg MP4 preview renders, `.srt` subtitles, `timeline.edl`, ordered asset folders, and manifest JSON.
+- **AI workflow & integrations:** Separate ChatGPT Plus MCP integration for Dreamina (`POST /api/mcp`), copyable Google Flow / Veo prompt packs, and optional server-only `GEMINI_API_KEY` Veo 2 polling (`/api/ai/veo`, disabled cleanly without API billing when unset).
 
-## Two video formats, one workspace
-
-- **YouTube Shorts:** vertical 9:16, 5–180 seconds, retaining the existing two-part prompt workflow.
-- **Long-form YouTube:** landscape 16:9, a 10-minute starting template, longer storyboards, and an expandable scene-prompt list. Planning supports up to 12 hours; this is not a renderer or a guarantee of provider/account upload limits.
-- Format is preserved in templates, duplicates, backups, and production snapshots. Changing format never silently truncates a storyboard.
-- Existing version-one Shorts backups remain readable. Existing authenticated Supabase records are preserved during the Videlity rebrand.
-- Existing Supabase table and bucket names stay unchanged. Apply the new additive migration in [database setup](docs/database.md); do not rename or reset cloud storage.
-
-Long-form production requires provider-supported clips and external editing/assembly. Private uploads remain limited to **100 MiB per file**; larger masters can be retained externally as HTTPS references. Videlity does not automatically render, upload, schedule, or publish videos to YouTube.
-
-## Verify changes
+## Checks & CI/CD pipeline
 
 ```sh
 npm run lint
 npm run typecheck
 npm run test:coverage
 npm run build
+VIDELITY_E2E_PRODUCTION=1 npm run test:e2e
 ```
 
-Run typecheck and build sequentially. [Acceptance evidence](docs/acceptance.md) distinguishes automated/local verification from Supabase, OAuth, ChatGPT, Dreamina, and public deployment checks.
+1. **Pull requests → `main`:** Protected by GitHub branch rules requiring `Application CI` (lint, sequential typecheck, coverage, dependency audit, build, Chromium E2E) and `Database CI` (ephemeral Postgres migrations, lint, PostgreSQL policy tests).
+2. **Merge → `main`:** Triggers Vercel Production build on Node.js 22.
+3. **Database migrations:** Run **Actions → Production database migrations** (`workflow_dispatch`, requiring `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` secrets in GitHub `production` environment) after CI passes for the merge commit, or `supabase db push` once linked.
 
-## Deploy and maintain
+## Documentation
 
-- [Documentation index and SDLC](docs/README.md)
-- [Source audit and Videlity adaptation](docs/source-audit.md)
-- [GitHub → Vercel deployment](docs/deployment.md)
-- [Agent roles and handoffs](docs/agents.md)
-- [Product requirements and acceptance criteria](docs/product.md)
-- [Agile backlog](docs/backlog.md)
-- [Operations and recovery](docs/operations.md)
-
-The repository includes GitHub CI and project-local Codex roles. No deployment or provider account connection should be treated as complete until its credentialed acceptance checks have passed.
+- [Documentation index](docs/README.md) · [Architecture](docs/architecture.md) · [Phase 2 specs](docs/development/01-PHASE2-ARCHITECTURE.md)
+- [Environment setup](docs/environment.md) · [Supabase database](docs/database.md) · [API contracts](docs/api.md)
+- [ChatGPT companion](docs/companion.md) · [Local daemon guide](docs/development/03-PHASE2-DAEMON-AND-EDITOR-SPEC.md)
+- [Deployment runbook](docs/deployment.md) · [Testing strategy](docs/testing.md) · [Acceptance evidence](docs/acceptance.md)
+- [Agile backlog](docs/backlog.md) · [Operations & recovery](docs/operations.md)

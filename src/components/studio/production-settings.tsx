@@ -10,13 +10,16 @@ import {
   Download,
   ExternalLink,
   FileUp,
+  HardDrive,
   Link2,
   Radio,
   RefreshCw,
+  Server,
   ShieldCheck,
   Sparkles,
   Square,
   Upload,
+  Video,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -341,13 +344,27 @@ function AttachResultDialog({
     outputs: [{ label: "Final video", url: "", kind: "video" }],
     notes: "Creator-attached result from a separate production session.",
   });
+  const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const updateResult = (updater: (value: RunResult) => RunResult) => {
+    setDirty(true);
+    setResult(updater);
+  };
+  const close = () => {
+    if (busy || isSaving) return;
+    if (
+      dirty &&
+      !window.confirm("Discard unsaved production result details?")
+    )
+      return;
+    onClose();
+  };
   return (
     <Dialog
       title="Bring the results home."
       description="Attach actual outputs from your external production session. This marks the run complete."
-      onClose={onClose}
+      onClose={close}
       wide
       busy={busy || isSaving}
     >
@@ -386,7 +403,9 @@ function AttachResultDialog({
           label="What was produced?"
           multiline
           value={result.summary}
-          onChange={(summary) => setResult((value) => ({ ...value, summary }))}
+          onChange={(summary) =>
+            updateResult((value) => ({ ...value, summary }))
+          }
           required
         />
         {result.outputs.map((output, index) => (
@@ -400,7 +419,7 @@ function AttachResultDialog({
                   size="sm"
                   aria-label={`Remove output ${index + 1}`}
                   onPress={() =>
-                    setResult((value) => ({
+                    updateResult((value) => ({
                       ...value,
                       outputs: value.outputs.filter(
                         (_, outputIndex) => outputIndex !== index,
@@ -417,7 +436,7 @@ function AttachResultDialog({
                 label={`Output label ${index + 1}`}
                 value={output.label}
                 onChange={(label) =>
-                  setResult((value) => ({
+                  updateResult((value) => ({
                     ...value,
                     outputs: value.outputs.map((item, outputIndex) =>
                       outputIndex === index ? { ...item, label } : item,
@@ -430,7 +449,7 @@ function AttachResultDialog({
                 label={`Output type ${index + 1}`}
                 value={output.kind}
                 onChange={(kind) =>
-                  setResult((value) => ({
+                  updateResult((value) => ({
                     ...value,
                     outputs: value.outputs.map((item, outputIndex) =>
                       outputIndex === index
@@ -452,7 +471,7 @@ function AttachResultDialog({
               type="url"
               value={output.url}
               onChange={(url) =>
-                setResult((value) => ({
+                updateResult((value) => ({
                   ...value,
                   outputs: value.outputs.map((item, outputIndex) =>
                     outputIndex === index ? { ...item, url } : item,
@@ -468,7 +487,7 @@ function AttachResultDialog({
           variant="ghost"
           size="sm"
           onPress={() =>
-            setResult((value) => ({
+            updateResult((value) => ({
               ...value,
               outputs: [...value.outputs, { label: "", url: "", kind: "link" }],
             }))
@@ -480,11 +499,11 @@ function AttachResultDialog({
           label="Production notes"
           multiline
           value={result.notes}
-          onChange={(notes) => setResult((value) => ({ ...value, notes }))}
+          onChange={(notes) => updateResult((value) => ({ ...value, notes }))}
         />
         {error && <ErrorMessage error={error} />}
         <div className="dialog-actions">
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
+          <Button variant="secondary" onPress={close} isDisabled={busy}>
             Cancel
           </Button>
           <Button
@@ -515,23 +534,50 @@ export function Settings({
     revision,
     lastSaved,
     isSaving,
+    daemon,
+    syncStatus,
+    pairDaemon,
+    disconnectDaemon,
+    syncNow,
+    conflictVersion = 0,
   } = useStudio();
   const [channel, setChannel] = useState(() =>
     structuredClone(workspace.channel),
   );
   const [source, setSource] = useState(workspace.channel);
+  const [resolvedSync, setResolvedSync] = useState(conflictVersion);
+  const notifiedSyncRef = useRef(conflictVersion);
   const [dirty, setDirty] = useState(false);
   const editVersion = useRef(0);
   const [error, setError] = useState("");
   const [importing, setImporting] = useState(false);
+  const [daemonUrl, setDaemonUrl] = useState(
+    () => daemon?.url || "http://127.0.0.1:47821",
+  );
+  const [pairingToken, setPairingToken] = useState("");
+  const [pairingBusy, setPairingBusy] = useState(false);
+  const [daemonFormError, setDaemonFormError] = useState("");
+  const [syncingNow, setSyncingNow] = useState(false);
   const [origin] = useState(() =>
     typeof window === "undefined" ? "" : window.location.origin,
   );
   const importInput = useRef<HTMLInputElement>(null);
-  if (workspace.channel !== source) {
+  if (conflictVersion !== resolvedSync) {
+    setResolvedSync(conflictVersion);
+    setSource(workspace.channel);
+    setChannel(structuredClone(workspace.channel));
+    setDirty(false);
+    setError("");
+  } else if (workspace.channel !== source) {
     setSource(workspace.channel);
     if (!dirty) setChannel(structuredClone(workspace.channel));
   }
+  useEffect(() => {
+    if (conflictVersion > 0 && notifiedSyncRef.current !== conflictVersion) {
+      notifiedSyncRef.current = conflictVersion;
+      onDirtyChange?.(false);
+    }
+  }, [conflictVersion, onDirtyChange]);
   const update = (patch: Partial<typeof channel>) => {
     editVersion.current += 1;
     setChannel((value) => ({ ...value, ...patch }));
@@ -803,6 +849,243 @@ export function Settings({
               separately billed OpenAI API key.
             </p>
           </section>
+          <section className="settings-section" id="google-flow-setup">
+            <SectionHeading
+              eyebrow="GOOGLE FLOW / VEO WORKFLOW"
+              title="Multi-provider AI video without session spoofing."
+              description="Pair your authorized Google AI Pro / Ultra / Flow session with Videlity prompt packs, or optionally configure a server-side Gemini API key."
+            />
+            <div className="companion-boundary">
+              <Video size={23} />
+              <div>
+                <strong>Authorized external handoff + optional BYO API.</strong>
+                <p>
+                  Consumer Google subscriptions (Flow / Veo / Gemini web) do not
+                  include free programmatic video API quotas. Videlity formats
+                  copyable scene prompt packs with aspect ratios and reference
+                  sheets; you generate clips inside your own authorized Flow
+                  browser session, drop them into your local takes bin, and
+                  compare takes inside the episode editor. Videlity never embeds
+                  Flow, scrapes Google cookies, or bypasses login gates.
+                </p>
+              </div>
+            </div>
+            <div className="flow-workflow-card">
+              <ol className="setup-steps">
+                <li>
+                  <span>01</span>
+                  <div>
+                    <strong>Build a Flow / Veo prompt pack</strong>
+                    <p>
+                      Open any episode → <strong>Dreamina prompts</strong> →{" "}
+                      <strong>AI Scenes &amp; Google Flow / Veo Takes</strong>,
+                      choose <code>Google Flow / Veo</code> per scene, and click{" "}
+                      <strong>Copy Google Flow / Veo prompt pack</strong>.
+                    </p>
+                  </div>
+                </li>
+                <li>
+                  <span>02</span>
+                  <div>
+                    <strong>Generate in your authorized Flow session</strong>
+                    <p>
+                      Run the shots in Google Flow / Veo using your own Google
+                      account credits, download the resulting MP4 clips into{" "}
+                      <code>episodes/&lt;id&gt;/takes/</code>, and log each take
+                      in Videlity to pick a winner.
+                    </p>
+                  </div>
+                </li>
+                <li>
+                  <span>03</span>
+                  <div>
+                    <strong>Optional server-side GEMINI_API_KEY</strong>
+                    <p>
+                      If you configure a billed <code>GEMINI_API_KEY</code> on
+                      your server environment (never exposed to browser storage
+                      or client code), <code>POST /api/ai/veo</code> becomes
+                      available from each AI scene card. When absent, the route
+                      stays disabled without pretending generation succeeded.
+                    </p>
+                  </div>
+                </li>
+              </ol>
+              <div className="button-row">
+                <a
+                  className="button accent-button"
+                  href="https://labs.google/fx/tools/flow"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open Google Flow <ExternalLink size={15} />
+                </a>
+                <a
+                  className="text-link"
+                  href="https://ai.google.dev/gemini-api/docs/video"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Official Gemini Veo API docs <ArrowRight size={14} />
+                </a>
+              </div>
+            </div>
+          </section>
+          <section className="settings-section" id="hybrid-daemon-setup">
+            <SectionHeading
+              eyebrow="HYBRID STORAGE & LOCAL DAEMON"
+              title="Local Companion Daemon & cloud sync."
+              description="Save drafts locally in OPFS/IndexedDB and pair your loopback daemon (127.0.0.1) for >100 MB media, native FFmpeg proxies, and CapCut bundles."
+            />
+            <div className="daemon-status-strip">
+              <div>
+                <span className="eyebrow">HYBRID SYNC STATUS</span>
+                <div className="daemon-status-pills">
+                  <span className={`sync-pill sync-${syncStatus ?? "synced"}`}>
+                    <i />
+                    {syncStatus === "local_ahead"
+                      ? "Local ahead"
+                      : syncStatus === "remote_ahead"
+                        ? "Remote ahead"
+                        : syncStatus === "conflict"
+                          ? "Conflict"
+                          : syncStatus === "offline"
+                            ? "Offline"
+                            : "Synced"}
+                  </span>
+                  <span
+                    className={`sync-pill ${daemon?.connected ? "daemon-pill" : "sync-offline"}`}
+                  >
+                    <i />
+                    {daemon?.connected ? "Daemon ready" : "Daemon disconnected"}
+                  </span>
+                  <span className="muted">Revision {revision ?? 0}</span>
+                </div>
+              </div>
+              {typeof syncNow === "function" && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  isDisabled={isSaving || syncingNow}
+                  onPress={() => {
+                    if (dirty && syncStatus !== "local_ahead") {
+                      notify(
+                        "Save your channel profile changes before syncing.",
+                        "error",
+                      );
+                      return;
+                    }
+                    setSyncingNow(true);
+                    void syncNow()
+                      .then(() => notify("Workspace sync checked."))
+                      .catch((cause) => notify(errorText(cause), "error"))
+                      .finally(() => setSyncingNow(false));
+                  }}
+                >
+                  <RefreshCw size={14} />
+                  {syncingNow ? "Syncing…" : "Sync now"}
+                </Button>
+              )}
+            </div>
+
+            <form
+              className="daemon-pair-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (typeof pairDaemon !== "function") return;
+                setDaemonFormError("");
+                setPairingBusy(true);
+                void pairDaemon(daemonUrl, pairingToken)
+                  .then(() => {
+                    setPairingToken("");
+                    notify("Local Companion Daemon paired in memory.");
+                  })
+                  .catch((cause) => setDaemonFormError(errorText(cause)))
+                  .finally(() => setPairingBusy(false));
+              }}
+            >
+              <div className="form-grid">
+                <Field
+                  label="Loopback daemon URL"
+                  type="url"
+                  value={daemonUrl}
+                  onChange={setDaemonUrl}
+                  placeholder="http://127.0.0.1:47821"
+                  hint="Loopback HTTP only (127.0.0.1 or localhost)."
+                />
+                <Field
+                  label="One-time pairing token"
+                  type="password"
+                  value={pairingToken}
+                  onChange={setPairingToken}
+                  placeholder="Paste token printed by daemon…"
+                  autoComplete="off"
+                  hint="Kept in memory only for this session; never saved to browser storage."
+                />
+              </div>
+              {(daemonFormError || daemon?.error) && (
+                <ErrorMessage error={daemonFormError || daemon?.error || ""} />
+              )}
+              <div className="button-row">
+                {typeof pairDaemon === "function" && (
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    isDisabled={pairingBusy}
+                  >
+                    <Server size={15} />
+                    {pairingBusy
+                      ? "Pairing…"
+                      : daemon?.connected
+                        ? "Re-pair daemon"
+                        : "Pair daemon"}
+                  </Button>
+                )}
+                {daemon?.connected && typeof disconnectDaemon === "function" && (
+                  <Button
+                    variant="ghost"
+                    onPress={() => {
+                      disconnectDaemon();
+                      setPairingToken("");
+                      notify("Local Companion Daemon disconnected.");
+                    }}
+                  >
+                    Disconnect
+                  </Button>
+                )}
+              </div>
+            </form>
+
+            {daemon?.connected && (
+              <dl className="daemon-capabilities-grid">
+                <div>
+                  <dt>Workspace root folder</dt>
+                  <dd>
+                    <code>{daemon.rootDir || "Reported by daemon"}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Native FFmpeg</dt>
+                  <dd>
+                    {daemon.ffmpegAvailable
+                      ? "Available (proxies & rough cuts enabled)"
+                      : "Missing on PATH"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Native FFprobe</dt>
+                  <dd>
+                    {daemon.ffprobeAvailable
+                      ? "Available (codec, FPS & duration probing)"
+                      : "Missing on PATH"}
+                  </dd>
+                </div>
+              </dl>
+            )}
+            <p className="field-hint">
+              <HardDrive size={12} /> The daemon never receives Supabase
+              secret keys, Google OAuth refresh tokens, or ChatGPT cookies.
+            </p>
+          </section>
           <section className="settings-section">
             <SectionHeading
               title="Keep a copy of your creative world."
@@ -884,7 +1167,21 @@ export function Settings({
             <dl>
               <div>
                 <dt>Storage mode</dt>
-                <dd>Supabase cloud</dd>
+                <dd>
+                  Hybrid local + Supabase cloud (
+                  {syncStatus === "local_ahead"
+                    ? "Local ahead"
+                    : syncStatus === "conflict"
+                      ? "Conflict"
+                      : syncStatus === "offline"
+                        ? "Offline"
+                        : "Synced"}
+                  )
+                </dd>
+              </div>
+              <div>
+                <dt>Local daemon</dt>
+                <dd>{daemon?.connected ? "Connected" : "Not paired"}</dd>
               </div>
               <div>
                 <dt>Account</dt>

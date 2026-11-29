@@ -45,3 +45,11 @@ The companion runs inside the user's separate ChatGPT session. ChatGPT can read 
 Direct ChatGPT plan inference in a remotely hosted app has a separate [OpenAI access path](https://developers.openai.com/siwc/token-sharing-open-source). This repository does not assume it is approved, request an OpenAI API key, proxy ChatGPT cookies, or transfer session tokens.
 
 External output URLs remain provider links. A stored link is not a stored MP4. The companion can prepare a run-bound signed upload, transfer an actual downloaded file directly to Storage when its execution environment supports that transfer, and finalize archival after size/MIME checks. The owner can also upload originals through the resource library. Archived outputs retain a durable resource ID and renew their private download link when opened; merely returning an external URL does not archive it. No arbitrary external URL is fetched by the Vercel server; no long video render or FFmpeg process is run inside an HTTP request.
+
+## Phase 2 planned extension (not yet implemented)
+
+Phase 2 keeps Vercel serverless free of video rendering and >100 MiB media binaries by adding two bounded seams documented in [01-PHASE2-ARCHITECTURE.md](development/01-PHASE2-ARCHITECTURE.md):
+
+1. **Hybrid `WorkspaceRepository` + OPFS/disk sync:** Offline-capable local drafts and >100 MiB master media live locally, syncing metadata, runs, and `<=100 MiB` selected assets with Supabase via optimistic revision + side-by-side conflict resolution.
+2. **Loopback Local Companion Daemon (`127.0.0.1`):** Runs native `ffmpeg`/`ffprobe` and workspace-jailed file streaming/indexing on the owner's machine for shared edit bins, rough-cut assembly, and CapCut handoff packages.
+3. **Multi-provider AI boundary:** Extends the external-session pattern (`ADR-003`) to Google Flow / Veo via authorized prompt handoff and local clip ingestion, with an optional server-only `GEMINI_API_KEY` path when explicitly provisioned.

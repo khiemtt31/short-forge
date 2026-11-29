@@ -12,6 +12,8 @@ import {
   Command,
   FlaskConical,
   FolderOpen,
+  GitMerge,
+  Layers,
   LayoutDashboard,
   Lightbulb,
   LogOut,
@@ -19,6 +21,7 @@ import {
   Plus,
   Radio,
   RefreshCw,
+  Server,
   Settings2,
   Sparkles,
   Users,
@@ -32,7 +35,12 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import { StudioProvider, useStudio } from "@/lib/client/studio-provider";
+import {
+  StudioProvider,
+  useStudio,
+  type ConflictState,
+  type SyncStatus,
+} from "@/lib/client/studio-provider";
 import {
   createEpisode,
   videoFormats,
@@ -54,6 +62,8 @@ import {
   formatDuration,
   type Notify,
 } from "./ui";
+import { ConflictMergeDialog } from "./conflict-dialog";
+import { EditHub } from "./edit-hub";
 import { EpisodeEditor, Ideas } from "./episodes";
 import { Characters, Resources, Templates } from "./library";
 import { Production, Settings } from "./production-settings";
@@ -61,11 +71,29 @@ import { Production, Settings } from "./production-settings";
 type View =
   | "overview"
   | "ideas"
+  | "edit-hub"
   | "resources"
   | "characters"
   | "production"
   | "templates"
   | "settings";
+const validViews = new Set<View>([
+  "overview",
+  "ideas",
+  "edit-hub",
+  "resources",
+  "characters",
+  "production",
+  "templates",
+  "settings",
+]);
+const syncLabels: Record<SyncStatus, string> = {
+  synced: "Synced",
+  local_ahead: "Local ahead",
+  remote_ahead: "Remote ahead",
+  conflict: "Conflict",
+  offline: "Offline",
+};
 const navigation: {
   id: View;
   label: string;
@@ -82,6 +110,12 @@ const navigation: {
     id: "ideas",
     label: "Ideas & episodes",
     icon: Lightbulb,
+    group: "WORKSPACE",
+  },
+  {
+    id: "edit-hub",
+    label: "Edit hub",
+    icon: Layers,
     group: "WORKSPACE",
   },
   {
@@ -111,6 +145,28 @@ const navigation: {
   },
 ];
 
+function parseUrlRoute(episodes: Episode[]): {
+  view: View;
+  selectedId: string | null;
+} {
+  if (typeof window === "undefined") {
+    return { view: "overview", selectedId: null };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const episodeParam = params.get("episode");
+  if (
+    episodeParam &&
+    episodes.some((episode) => episode.id === episodeParam)
+  ) {
+    return { view: "ideas", selectedId: episodeParam };
+  }
+  const viewParam = params.get("view");
+  if (viewParam && validViews.has(viewParam as View)) {
+    return { view: viewParam as View, selectedId: null };
+  }
+  return { view: "overview", selectedId: null };
+}
+
 export function Videlity() {
   return (
     <StudioProvider>
@@ -123,16 +179,94 @@ function StudioApp() {
   const studio = useStudio();
   const [view, setView] = useState<View>("overview");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hydratedForUser, setHydratedForUser] = useState<string | null>(null);
+  const [dismissedConflict, setDismissedConflict] =
+    useState<ConflictState | null>(null);
+  const [syncingNow, setSyncingNow] = useState(false);
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
   const changeDirty = (value: boolean) => {
     dirtyRef.current = value;
     setDirty(value);
   };
+  const episodesRef = useRef(studio.workspace.episodes);
+  useEffect(() => {
+    episodesRef.current = studio.workspace.episodes;
+  }, [studio.workspace.episodes]);
+
+  // Hydrate URL route once per authenticated user; never expose workspace params while signed out.
+  const activeUserId =
+    !studio.isLoading && studio.user ? studio.user.id : null;
+  const routeHydrated =
+    activeUserId !== null && hydratedForUser === activeUserId;
+  if (activeUserId !== null && hydratedForUser !== activeUserId) {
+    const initial = parseUrlRoute(studio.workspace.episodes);
+    setView(initial.view);
+    setSelectedId(initial.selectedId);
+    setHydratedForUser(activeUserId);
+  } else if (activeUserId === null && hydratedForUser !== null) {
+    setHydratedForUser(null);
+  }
+
+  const conflictOpen = Boolean(
+    studio.conflict && studio.conflict !== dismissedConflict,
+  );
+
+  const activeSelectedId =
+    selectedId &&
+    studio.workspace.episodes.some((episode) => episode.id === selectedId)
+      ? selectedId
+      : null;
+
+  useEffect(() => {
+    if (studio.isLoading || !studio.user || !routeHydrated) return;
+    const params = new URLSearchParams(window.location.search);
+    params.delete("auth_error");
+    params.set("view", activeSelectedId ? "ideas" : view);
+    if (activeSelectedId) {
+      params.set("episode", activeSelectedId);
+    } else {
+      params.delete("episode");
+    }
+    const nextQuery = params.toString();
+    const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ""}`;
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, [activeSelectedId, routeHydrated, studio.isLoading, studio.user, view]);
+
+  useEffect(() => {
+    if (studio.isLoading || !studio.user) return;
+    const onPopState = () => {
+      if (
+        dirtyRef.current &&
+        !window.confirm("You have unsaved changes. Leave without saving?")
+      ) {
+        const params = new URLSearchParams(window.location.search);
+        params.set("view", activeSelectedId ? "ideas" : view);
+        if (activeSelectedId) params.set("episode", activeSelectedId);
+        else params.delete("episode");
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}?${params.toString()}`,
+        );
+        return;
+      }
+      changeDirty(false);
+      const next = parseUrlRoute(episodesRef.current);
+      setView(next.view);
+      setSelectedId(next.selectedId);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [activeSelectedId, studio.isLoading, studio.user, view]);
   const [mobileMenu, setMobileMenu] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!mobileMenu) return;
+    let active = true;
     const previous = document.activeElement as HTMLElement | null;
     const surface = document.querySelector<HTMLElement>(".sf-workspace");
     if (surface) surface.inert = true;
@@ -142,7 +276,14 @@ function StudioApp() {
           'button:not(:disabled),a[href],[tabindex="0"]',
         ) ?? [],
       ).filter((item) => item.getClientRects().length > 0);
-    focusable()[0]?.focus();
+    const focusDrawer = () => {
+      if (!active || !sidebarRef.current) return;
+      if (sidebarRef.current.contains(document.activeElement)) return;
+      focusable()[0]?.focus();
+    };
+    focusDrawer();
+    const frameId = window.requestAnimationFrame(focusDrawer);
+    const timerId = window.setTimeout(focusDrawer, 40);
     const keydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -167,10 +308,17 @@ function StudioApp() {
     document.addEventListener("keydown", keydown);
     breakpoint.addEventListener("change", resize);
     return () => {
+      active = false;
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(timerId);
       if (surface) surface.inert = false;
       document.removeEventListener("keydown", keydown);
       breakpoint.removeEventListener("change", resize);
-      previous?.focus();
+      const restoreTarget =
+        previous && previous !== document.body
+          ? previous
+          : surface?.querySelector<HTMLElement>('[aria-label="Open navigation"]');
+      restoreTarget?.focus();
     };
   }, [mobileMenu]);
   const [newEpisode, setNewEpisode] = useState(false);
@@ -336,6 +484,20 @@ function StudioApp() {
                       return;
                     void studio
                       .signOut()
+                      .then(() => {
+                        changeDirty(false);
+                        setView("overview");
+                        setSelectedId(null);
+                        setHydratedForUser(null);
+                        setDismissedConflict(null);
+                        if (typeof window !== "undefined") {
+                          window.history.replaceState(
+                            null,
+                            "",
+                            window.location.pathname,
+                          );
+                        }
+                      })
                       .catch((error) => notify(errorText(error), "error"));
                   }}
                 >
@@ -368,10 +530,54 @@ function StudioApp() {
               </strong>
             </div>
             <div className="topbar-actions">
+              {studio.conflict || studio.syncStatus === "conflict" ? (
+                <button
+                  type="button"
+                  className="sync-pill sync-conflict"
+                  onClick={() => setDismissedConflict(null)}
+                >
+                  <i />
+                  {syncLabels[studio.syncStatus]}
+                </button>
+              ) : (
+                <span className={`sync-pill sync-${studio.syncStatus}`}>
+                  <i />
+                  {syncLabels[studio.syncStatus]}
+                </span>
+              )}
+              {studio.daemon.connected && (
+                <span className="sync-pill daemon-pill">
+                  <Server size={12} />
+                  Daemon ready
+                </span>
+              )}
               <span className={`save-indicator ${busy ? "saving" : ""}`}>
                 <i />
                 {busy ? "Saving…" : "Saved to your private workspace"}
               </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                isDisabled={busy || syncingNow}
+                onPress={() => {
+                  if (dirty) {
+                    notify(
+                      "Save your unsaved changes before syncing.",
+                      "error",
+                    );
+                    return;
+                  }
+                  setSyncingNow(true);
+                  void studio
+                    .syncNow()
+                    .then(() => notify("Workspace synced."))
+                    .catch((error) => notify(errorText(error), "error"))
+                    .finally(() => setSyncingNow(false));
+                }}
+              >
+                <RefreshCw size={14} />
+                {syncingNow ? "Syncing…" : "Sync now"}
+              </Button>
               <Button
                 variant="ghost"
                 isIconOnly
@@ -403,6 +609,21 @@ function StudioApp() {
               </Button>
             </div>
           </header>
+          {studio.conflict && !conflictOpen && (
+            <div className="conflict-topbar-banner" role="alert">
+              <span>
+                <GitMerge size={15} /> Sync conflict between local edits and
+                cloud revision {studio.conflict.remoteRevision}.
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                onPress={() => setDismissedConflict(null)}
+              >
+                Resolve merge
+              </Button>
+            </div>
+          )}
           {studio.error && (
             <div className="global-error" role="alert">
               <span>{studio.error}</span>
@@ -451,6 +672,13 @@ function StudioApp() {
                         notify={notify}
                       />
                     )}
+                    {view === "edit-hub" && (
+                      <EditHub
+                        notify={notify}
+                        onOpenEpisode={openEpisode}
+                        onOpenSettings={() => navigate("settings")}
+                      />
+                    )}
                     {view === "resources" && <Resources notify={notify} />}
                     {view === "characters" && <Characters notify={notify} />}
                     {view === "templates" && (
@@ -485,6 +713,13 @@ function StudioApp() {
               openEpisode(episode);
               notify("New idea added. Make it a good one.");
             }}
+            notify={notify}
+          />
+        )}
+        {studio.conflict && conflictOpen && (
+          <ConflictMergeDialog
+            conflict={studio.conflict}
+            onClose={() => setDismissedConflict(studio.conflict)}
             notify={notify}
           />
         )}
@@ -1025,15 +1260,20 @@ function NewEpisodeDialog({
       );
     }
   };
+  const requestClose = () => {
+    if (isSaving) return;
+    if (
+      (title.trim() || templateId || format !== "short") &&
+      !window.confirm("Discard this unsaved idea?")
+    )
+      return;
+    onClose();
+  };
   return (
     <Dialog
       title="Every video starts somewhere."
       description="A working title is all you need. The details can follow."
-      onClose={() => {
-        if (isSaving) return;
-        if (title.trim() && !window.confirm("Discard this unsaved idea?")) return;
-        onClose();
-      }}
+      onClose={requestClose}
       busy={isSaving}
     >
       <form
@@ -1091,10 +1331,7 @@ function NewEpisodeDialog({
         </SelectField>
         {error && <ErrorMessage error={error} />}
         <div className="dialog-actions">
-          <Button variant="secondary" isDisabled={isSaving} onPress={() => {
-            if (title.trim() && !window.confirm("Discard this unsaved idea?")) return;
-            onClose();
-          }}>
+          <Button variant="secondary" isDisabled={isSaving} onPress={requestClose}>
             Cancel
           </Button>
           <Button type="submit" className="accent-button" isDisabled={isSaving}>

@@ -8,6 +8,7 @@ Use a fresh development project first. In Supabase's SQL editor, run these compl
 2. `supabase/migrations/202611070002_companion_uploads.sql` — run-bound upload ledger and atomic archival operations.
 3. `supabase/migrations/202611140001_videlity_video_formats.sql` — format-neutral completion notifications and 120,000-character production briefs.
 4. `supabase/migrations/202611150001_approved_google_accounts.sql` — allows the existing authorization row to contain an explicit comma-separated Google-account allowlist.
+5. `supabase/migrations/202611270001_phase2_hardening_and_v2_schema.sql` — Phase 1 hardening + Phase 2 v2 SQL/Zod parity: `asset_deletion_claims` ledger with `claim_asset_deletion`/`release_asset_deletion` atomic helpers, SQL `resourceId` ownership/attach enforcement inside `apply_run_transition`, `is_safe_relative_path`, and v2 constraint checks (`binCategory`, `formatScope`, `syncPolicy`, `roughCut`, `aiScenes`).
 
 Keep all applied migrations in Git. If using Supabase CLI, link the intended project and inspect the pending diff before `supabase db push`; never use a reset command on production data. An existing installation applies only the new migration; historical migrations are not rewritten.
 
@@ -23,6 +24,7 @@ The migrations create the application tables, indexes, authorization helpers, re
 | `production_runs`                       | Immutable brief snapshot, episode reference, status, reported progress/message, real result links, timestamps                                  |
 | `notifications`                         | Owner-scoped production outcome messages and read state                                                                                        |
 | `production_uploads`                    | Server-only owner/run-bound upload ledger with exact path, expected bytes/MIME, expiration, finalized/discarded state, and durable resource ID |
+| `asset_deletion_claims`                 | Server-only per-owner path claim table preventing TOCTOU races between `DELETE /api/assets` and concurrent workspace attaches/saves            |
 | `shortforge_auth_config`                | Server/admin-only singleton containing the approved Google email allowlist and exact MCP resource audience                                  |
 | `storage.objects` / `shortforge-assets` | Private original resource files under owner-specific paths                                                                                     |
 
@@ -48,9 +50,9 @@ Replace the approved-email placeholder before execution. Database access fails c
 
 ## Files and limits
 
-`shortforge-assets` is private and limited to 100 MiB per file. Request an authorized upload target, upload directly to Supabase Storage, then save the resource metadata. This avoids sending large files through a Vercel API request. Download URLs are short-lived and regenerated after owner authorization. Result records can retain a durable `resourceId`; `/api/resources/:id/open` resolves that current resource and issues a fresh private link when opened. Link-only resources remain external.
+`shortforge-assets` is private and limited to 100 MiB per file. Request an authorized upload target, upload directly to Supabase Storage, then save the resource metadata. This avoids sending large files through a Vercel API request. Download URLs are short-lived and regenerated after owner authorization. Result records can retain a durable `resourceId`; `/api/resources/:id/open` resolves that current resource and issues a fresh private link when opened. Link-only resources remain external. `DELETE /api/assets` claims the unreferenced path in `asset_deletion_claims` before removing the Storage object and releases the claim if storage removal fails, blocking racing attaches while deletion is in flight.
 
-Long-form support does not increase this file limit. Keep larger final masters in the owner's external storage and retain an HTTPS reference, or archive supported individual clips separately.
+Long-form support does not increase this cloud file limit. Keep larger masters (>100 MiB, up to 50 GiB metadata bound) in the hybrid Local Companion Daemon workspace (`localRelativePath`, optionally generating a <=100 MiB proxy or external HTTPS reference) without setting `storagePath`.
 
 For companion files, preparation records an owner/run-bound path and a retry-safe request ID. Finalization checks the actual Storage object metadata against the expected byte size and MIME type, appends the resource to the latest workspace under a database lock, links it to the episode if present, and increments the revision. Identical retries return the existing resource; a retry never restores a resource the creator deleted. Draft editors with an older revision receive a conflict instead of overwriting the archive. Discarding tombstones an unfinalized upload before cleanup so a racing finalization cannot attach deleted bytes.
 

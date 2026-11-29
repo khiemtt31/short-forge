@@ -31,3 +31,23 @@
 ## ADR-008 — Videlity and explicit video formats
 
 **Accepted, 2026-11-14.** The owner confirmed adapting the existing app for both Shorts and long-form YouTube, not replacing the working stack. Preserve the pre-adaptation implementation at commit `2082185`. Add a format discriminator, paired aspect ratio, format-aware runtime bounds, and long-form scene prompts. Retain v1 import compatibility through parse defaults and keep historical prompt fields. Keep database/bucket identifiers and existing owner authorization stable; use an additive migration for notification copy and the larger bounded brief. A format change must not silently delete content. This expands planning and handoff, not hosted rendering, automatic YouTube publishing, or embedded paid inference.
+
+## ADR-009 — Hybrid local-first storage and optimistic conflict resolution
+
+**Accepted (Target Phase 2), 2026-11-26.** Evolve persistence behind a `WorkspaceRepository` seam. Local disk (via the Local Companion Daemon) or browser OPFS stores offline workspace drafts and >100 MiB media files, while Supabase remains the cloud sync store for workspace metadata, runs, notifications, and selected assets `<=100 MiB`. Preserve `shortforge_auth_config`, `shortforge-assets`, `shortforge:file-cleanup:…`, and schema v1 compatibility. Concurrent local edits and Supabase/ChatGPT MCP updates must never silently overwrite one another: surface a side-by-side merge/conflict UI using optimistic revisions. See [02-PHASE2-DATA-AND-STORAGE-SPEC.md](development/02-PHASE2-DATA-AND-STORAGE-SPEC.md).
+
+## ADR-010 — Lightweight local companion daemon for disk and native FFmpeg
+
+**Accepted (Target Phase 2), 2026-11-26.** Keep the Next.js web app deployable on Vercel (and locally), and delegate disk folder indexing, byte-range media streaming, proxy/thumbnail generation, and rough-cut FFmpeg rendering to an optional loopback-bound (`127.0.0.1`) Local Companion Daemon. Require pairing-token auth, strict `Origin` validation, and canonical path jailing inside the owner-chosen workspace directory. Never place Supabase secret keys, OAuth refresh tokens, or provider cookies in the daemon. See [03-PHASE2-DAEMON-AND-EDITOR-SPEC.md](development/03-PHASE2-DAEMON-AND-EDITOR-SPEC.md).
+
+## ADR-011 — Centralized cross-format edit hub, rough-cut assembly, and CapCut handoff
+
+**Accepted (Target Phase 2), 2026-11-26.** Elevate editing through shared cross-format media bins (B-roll, SFX, music beds, overlays, hooks, character refs, AI takes) reusable across both 9:16 Shorts and 16:9 long-form episodes, paired with a storyboard-linked rough-cut timeline and take comparison. Primary final editing targets **CapCut** via a portable two-layer export package (ordered asset folders + `.srt` captions + timeline interchange/manifest) rather than relying solely on undocumented CapCut internal project formats.
+
+## ADR-012 — Multi-provider AI video pipeline (Dreamina + Google Flow/Veo)
+
+**Accepted (Target Phase 2), 2026-11-26.** Support both Dreamina (via ChatGPT MCP) and Google Flow/Veo through a unified per-scene prompt/take data model while preserving legacy `dreamina` fields. Consumer Google AI subscriptions are handled through authorized external handoff (structured prompt packs, reference frames, and local clip re-import) without cookie scraping or session spoofing. Direct in-app Veo API generation is an optional future path requiring an explicit server-side `GEMINI_API_KEY` / Vertex AI configuration.
+
+## ADR-013 — Two-stage reviewed migration gate and Phase 1 hardening
+
+**Accepted (Target Phase 2), 2026-11-26.** Address the security, data-integrity, and CI findings from [00-CURRENT-STATE.md](development/00-CURRENT-STATE.md) as Phase 2 prerequisites: split production migration dry-run and apply into separately approved stages with GitHub `production` environment and branch protection, remove `login_hint` owner email disclosure from `POST /api/auth/sign-in`, align PostgreSQL/import reference validation with `src/lib/domain.ts`, fix MCP `destructiveHint` and `403 insufficient_scope` responses, make asset cleanup atomic with references, and restore authenticated Playwright QA coverage.

@@ -6,7 +6,7 @@ The companion does not embed chatgpt.com, transfer ChatGPT Plus usage to the hos
 
 ## Connect after deployment
 
-1. Configure Supabase, the owner allowlist, and the app URL. Apply all three migrations in order, including `202611140001_videlity_video_formats.sql`, then configure the Supabase OAuth server as described in the project’s deployment documentation. Existing installations apply only pending migrations.
+1. Configure Supabase, the owner allowlist, and the app URL. Apply all four migrations in order, including `202611140001_videlity_video_formats.sql` and `202611150001_approved_google_accounts.sql`, then configure the Supabase OAuth server as described in the project’s deployment documentation. Existing installations apply only pending migrations.
 2. Use asymmetric ES256 or RS256 signing keys. Enable Supabase OAuth 2.1 Server and dynamic client registration. Set the authorization path to `/connect/consent`, Site URL to the deployed Videlity origin, and required identity scope to `email`. Scope-filtered OAuth UserInfo verifies the current owner; dashboard sessions and hosted ChatGPT inference remain separate authorizations.
 3. In ChatGPT Plugins, add a custom MCP server at `https://YOUR_DEPLOYED_HOST/api/mcp`. Choose OAuth and authorize the owner account on the Videlity consent screen. Review the permissions before approving.
 4. Start a separate ChatGPT conversation with the Videlity Companion and your existing Dreamina workflow enabled. Ask it to read a selected production run, execute the approved scene plan within the provider's observed capabilities, and return the actual results.

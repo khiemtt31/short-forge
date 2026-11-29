@@ -32,6 +32,15 @@ This is the maintained implementation guide for phase one. Product behavior, cod
 - [CodeGraph local code intelligence](codegraph-guide.md)
 - [CodeGraph comparison report](codegraph-report.md)
 
+## Current-state audit and Phase 2 roadmap
+
+Phase 1 (`47ec07a`) is the current implemented application. Phase 2 specifications capture the owner-approved target architecture and are not yet implemented in source code:
+
+- [Current-state audit (`00-CURRENT-STATE.md`)](development/00-CURRENT-STATE.md)
+- [Phase 2 target architecture (`01-PHASE2-ARCHITECTURE.md`)](development/01-PHASE2-ARCHITECTURE.md)
+- [Phase 2 data, hybrid storage, and sync spec (`02-PHASE2-DATA-AND-STORAGE-SPEC.md`)](development/02-PHASE2-DATA-AND-STORAGE-SPEC.md)
+- [Phase 2 local daemon, CapCut handoff, and AI video spec (`03-PHASE2-DAEMON-AND-EDITOR-SPEC.md`)](development/03-PHASE2-DAEMON-AND-EDITOR-SPEC.md)
+
 ## SDLC loop
 
 The owner chooses a concrete outcome and acceptance criteria. The coordinator inspects current code and agent configuration, assigns bounded work, and records decisions. Builders implement vertical behavior with useful tests and matching documentation. QA exercises the integrated app; an independent reviewer checks correctness and trust boundaries. The coordinator resolves findings and records final checks before delivery. Deployment then follows the runbook and credentialed acceptance sequence. Production defects enter the backlog with reproduction evidence and follow the same loop.

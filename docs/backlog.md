@@ -23,6 +23,23 @@ This is the living phase-one delivery ledger. Status meanings: **Implementing** 
 | VD-04 | Integrated QA, independent review, docs and release evidence | QA / Reviewer / Coordinator | Lint, types, unit tests, build, browser auth gate | Verification |
 | VD-05 | Remove demo routes, sample state, and browser workspace fallback | Coordinator / Frontend / Backend | Authenticated-only entry, empty first workspace, approved-account allowlist | Local verified |
 
+## Phase 2 backlog (Planned — not yet implemented)
+
+Status **Planned** means scoped in [Phase 2 specs](development/01-PHASE2-ARCHITECTURE.md) and not yet built.
+
+| ID    | Outcome                                                                 | Role                        | Acceptance reference                                                        | Status  |
+| ----- | ----------------------------------------------------------------------- | --------------------------- | --------------------------------------------------------------------------- | ------- |
+| V2-01 | Phase 1 hardening: split migration gate, `login_hint`, SQL/import parity, MCP hints/scopes, atomic delete | Coordinator / Backend / Integration | `00-CURRENT-STATE.md` findings resolved; lint/typecheck/tests/build pass | Planned |
+| V2-02 | `WorkspaceRepository` seam + browser OPFS offline draft/cache store      | Coordinator / Frontend      | P14; offline edits survive reload; schema v1/v2 parse tests                 | Planned |
+| V2-03 | Supabase sync coordinator + side-by-side optimistic conflict merge UI   | Frontend / Backend          | P14; local vs. cloud/MCP 409 conflict merge preserves both sides cleanly    | Planned |
+| V2-04 | Local Companion Daemon (`127.0.0.1`) with pairing token & path jail     | Backend / Integration       | P16; traversal/origin rejection, safe byte-range streaming                  | Planned |
+| V2-05 | Native FFmpeg media probe, proxy/thumbnail worker & rough-cut render    | Backend / Integration       | P16; >100 MiB indexing, cancellable proxy/render jobs                       | Planned |
+| V2-06 | Centralized cross-format edit hub (B-roll, SFX, music, overlays, hooks) | Frontend / Coordinator      | P15; shared assets filterable and attachable across Shorts & long-form      | Planned |
+| V2-07 | Storyboard-linked rough-cut timeline & multi-take A/B comparison        | Frontend                    | P15; trim/beat mapping without mutating storyboard script                   | Planned |
+| V2-08 | CapCut handoff exporter (ordered bins, `.srt`, timeline manifest/EDL)   | Integration / Frontend      | P16; valid CapCut package export verified on Short & long-form fixtures     | Planned |
+| V2-09 | Multi-provider AI scene pipeline (Dreamina + Google Flow/Veo handoff + optional BYO Gemini API) | Integration / Backend | P17; v1 `dreamina` preservation, Flow/Veo prompt packs, server-only optional API | Planned |
+| V2-10 | Authenticated Playwright QA suite (desktop/mobile, keyboard, reduced motion, conflict, daemon mocks) | QA / Reviewer | All P01–P17 local automated + browser checks and independent review         | Planned |
+
 ## Definition of ready
 
 A backlog item identifies the user outcome, affected contracts, file owner, acceptance criteria, and required provider access. Resolve unclear product decisions using the established scope before broadening the app.

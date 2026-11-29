@@ -13,7 +13,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Typecheck and build run sequentially because Next.js generates route types. CI installs Chromium with OS dependencies and runs browser tests separately. The sign-in/setup boundary suite must not need real secrets, cloud account access, or a paid model.
+Typecheck and build run sequentially because Next.js generates route types. For local production-server browser testing after `npm run build`, run `VIDELITY_E2E_PRODUCTION=1 npm run test:e2e`. CI installs Chromium with OS dependencies and runs browser tests separately. The sign-in/setup boundary suite must not need real secrets, cloud account access, or a paid model.
 
 ## Layers
 

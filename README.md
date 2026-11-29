@@ -54,5 +54,7 @@ Run typecheck and build sequentially. [Acceptance evidence](docs/acceptance.md) 
 - [Product requirements and acceptance criteria](docs/product.md)
 - [Agile backlog](docs/backlog.md)
 - [Operations and recovery](docs/operations.md)
+- [Current-state audit (2026-11-24)](docs/development/00-CURRENT-STATE.md)
+- [Phase 2 target architecture (hybrid storage, edit hub, daemon, CapCut, Flow/Veo)](docs/development/01-PHASE2-ARCHITECTURE.md)
 
-The repository includes GitHub CI and project-local Codex roles. No deployment or provider account connection should be treated as complete until its credentialed acceptance checks have passed.
+The repository includes GitHub CI and project-local Codex roles. No deployment or provider account connection should be treated as complete until its credentialed acceptance checks have passed. Phase 2 specifications under `docs/development/` describe planned updates not yet implemented in source code.

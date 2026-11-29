@@ -1,5 +1,7 @@
 # Acceptance evidence
 
+> **Current audit snapshot (2026-11-24):** See [00-CURRENT-STATE.md](development/00-CURRENT-STATE.md) for the exact-HEAD (`47ec07a`) repository audit. Current retained Playwright coverage is the 4-test auth/API gate (`tests/e2e/auth-gate.spec.ts`, `tests/e2e/api.spec.ts`); historical 29-test and 17-test editor suites and expired screenshot artifacts below are retained as historical baseline evidence only, and GitHub `production` environment / `main` branch protection remain unconfigured.
+
 ## CI/CD pipeline — 2026-11-15
 
 | Check | Result | Evidence / scope |
@@ -107,7 +109,7 @@ Local implementation evidence was refreshed on **2026-11-08**. The integrated so
 
 These require the owner's configured Supabase/Google accounts and are **not yet verified**.
 
-1. Apply all three migrations listed in [database setup](database.md), including `202611140001_videlity_video_formats.sql`, to the intended development project and configure `shortforge_auth_config.owner_email` to match `OWNER_EMAIL`; record project/environment, never secret values. An existing installation applies only pending migrations without renaming/resetting cloud data.
+1. Apply all four migrations listed in [database setup](database.md), including `202611140001_videlity_video_formats.sql` and `202611150001_approved_google_accounts.sql`, to the intended development project and configure `shortforge_auth_config.owner_email` to match `OWNER_EMAIL`; record project/environment, never secret values. An existing installation applies only pending migrations without renaming/resetting cloud data.
 2. Configure Google and sign in as `OWNER_EMAIL`. Create/edit a real episode, reload, and confirm persistence. Sign out: private APIs reject access.
 3. Sign in with a different verified Google account. Confirm all private workspace/file/run routes deny it and no owner data appears.
 4. Upload a supported image and video through direct private storage. Open/download after reload. Try another owner's path, an unreferenced path, unsupported MIME, oversized metadata, and unauthenticated download.

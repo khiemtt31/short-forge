@@ -20,16 +20,16 @@ Review staged files before committing. `.virtual.env` is safe to include with em
 The CI/CD is split into focused workflows:
 
 - `.github/workflows/application-ci.yml` (`Application CI`) runs lint, Next.js type generation/typecheck, coverage, a high-severity dependency audit, a production build using synthetic non-routable cloud-shaped values, and browser acceptance.
-- `.github/workflows/database-ci.yml` (`Database CI`) uses the official pinned `supabase/setup-cli@v3` action with Supabase CLI `3.1.0`, creates an ephemeral CLI configuration, resets a clean local database with every migration, lints it for database errors, and runs the PostgreSQL migration tests.
-- `.github/workflows/production-migrations.yml` (`Production database migrations`) is manual-only. It checks successful Application CI and Database CI runs for the exact commit, then previews and applies migrations after protected-environment approval.
+- `.github/workflows/database-ci.yml` (`Database CI`) uses the official pinned `supabase/setup-cli@v3` action with Supabase CLI `3.1.0`, creates an ephemeral CLI configuration, resets a clean local database with every migration, lints it for database errors, runs the PostgreSQL migration tests, and—on `push` (or manual dispatch) to `main`—links the `production` environment project, logs a dry-run, and pushes pending migrations with `supabase db push --yes`.
+- `.github/workflows/production-migrations.yml` (`Production database migrations`) remains available for manual verified-commit dry-run/apply dispatches.
 
-Application CI and Database CI run on pull requests, pushes to `main`, merge queues, and manual dispatch. The production workflow does not run automatically.
+Application CI and Database CI run on pull requests, pushes to `main`, merge queues, and manual dispatch. Only `main` pushes/dispatches (after local Postgres validation passes) run the hosted Supabase deployment job.
 
-The production job is intentionally not enabled by ordinary pushes or pull requests. Before using it:
+Before using hosted migrations:
 
-1. In **Settings → Environments**, create an environment named exactly `production`.
-2. Require at least one trusted reviewer and restrict deployment branches to `main`.
-3. Add these values to the **production environment**, not to source files:
+1. In **Settings → Environments**, create an environment named `production` (set `SUPABASE_PROJECT_REF` there).
+2. Restrict `main` branch protection to require CI checks before merging.
+3. Add these credentials in GitHub repository or `production` environment settings, never in source files:
 
    | Name | GitHub type | Purpose |
    | --- | --- | --- |

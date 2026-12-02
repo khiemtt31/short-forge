@@ -46,7 +46,7 @@ Direct ChatGPT plan inference in a remotely hosted app has a separate [OpenAI ac
 
 External output URLs remain provider links. A stored link is not a stored MP4. The companion can prepare a run-bound signed upload, transfer an actual downloaded file directly to Storage when its execution environment supports that transfer, and finalize archival after size/MIME checks. The owner can also upload originals through the resource library. Archived outputs retain a durable resource ID and renew their private download link when opened; merely returning an external URL does not archive it. No arbitrary external URL is fetched by the Vercel server; no long video render or FFmpeg process is run inside an HTTP request.
 
-## Phase 2 planned extension (not yet implemented)
+## Phase 2 hybrid extension (implemented)
 
 Phase 2 keeps Vercel serverless free of video rendering and >100 MiB media binaries by adding two bounded seams documented in [01-PHASE2-ARCHITECTURE.md](development/01-PHASE2-ARCHITECTURE.md):
 

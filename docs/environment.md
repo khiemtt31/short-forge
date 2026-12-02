@@ -46,7 +46,7 @@ Application variables and migration credentials have separate boundaries. The CI
 - `SUPABASE_DB_PASSWORD` — the target project's database password, stored as a GitHub secret.
 - `SUPABASE_PROJECT_REF` — the project reference from the Supabase dashboard URL, preferably a GitHub environment variable.
 
-These values are used only by the manually approved migration job. On GitHub (`khiemtt31/short-forge`), the `production` environment currently defines `SUPABASE_PROJECT_REF` (`mrvlgbzsfzecgjmmldfi`), while `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` still must be added by the owner as environment secrets (required environment reviewer rules return HTTP 422 on GitHub Free for private repositories). Do not put them in `.virtual.env`, `NEXT_PUBLIC_*` variables, browser storage, logs, or commits. `SUPABASE_SECRET_KEY` is a different server-only application credential and must not be used in place of `SUPABASE_DB_PASSWORD`.
+These values are used only by the hosted migration deployment jobs (`Database CI` `deploy` on pushes/dispatches to `main` and manual `Production database migrations` runs). On GitHub (`khiemtt31/short-forge`), the `production` environment defines `SUPABASE_PROJECT_REF` (`mrvlgbzsfzecgjmmldfi`), `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` are configured as repository secrets, and required environment reviewer rules return HTTP 422 on GitHub Free for private repositories. Do not put them in `.virtual.env`, `NEXT_PUBLIC_*` variables, browser storage, logs, or commits. `SUPABASE_SECRET_KEY` is a different server-only application credential and must not be used in place of `SUPABASE_DB_PASSWORD`.
 
 ## Build-time validation
 

@@ -50,8 +50,8 @@ VIDELITY_E2E_PRODUCTION=1 npm run test:e2e
 ```
 
 1. **Pull requests → `main`:** Protected by GitHub branch rules requiring `Application CI` (lint, sequential typecheck, coverage, dependency audit, build, Chromium E2E) and `Database CI` (ephemeral Postgres migrations, lint, PostgreSQL policy tests).
-2. **Merge → `main`:** Triggers Vercel Production build on Node.js 22.
-3. **Database migrations:** Run **Actions → Production database migrations** (`workflow_dispatch`, requiring `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` secrets in GitHub `production` environment) after CI passes for the merge commit, or `supabase db push` once linked.
+2. **Merge → `main`:** Triggers Vercel Production build on Node.js 22 **and** `Database CI`'s `Push migrations to hosted Supabase` job (`supabase db push --yes` using `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, and `production` `SUPABASE_PROJECT_REF`).
+3. **Manual fallback:** **Actions → Production database migrations** (`workflow_dispatch`) stays available for standalone dry-run/apply checks.
 
 ## Documentation
 

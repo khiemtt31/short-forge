@@ -8,11 +8,11 @@ The coordinator owns architecture, shared contracts, integration, and final evid
 
 Update relevant docs, backlog status, and verification evidence with each material change. Check security boundaries in both app routes and MCP tools. No privileged key or OAuth token may enter client code, browser storage, logs, documentation, or commits. Real cloud data requires an explicitly approved Google account; missing setup never becomes a sample-data or cloud-auth bypass.
 
-## Verification and completion
+## Verification, auto-commit, and push workflow
 
 Run lint, typecheck, meaningful unit tests, and production build. Run build and typecheck sequentially because Next.js generates types. Verify browser flows at desktop and mobile sizes; test keyboard and reduced motion. Test isolation, concurrency conflicts, cancelled jobs, duplicate callbacks, invalid links, and malformed imports. Record actual results and outstanding credentialed checks in `docs/acceptance.md`. Do not claim live deployment, Supabase migration, ChatGPT consent, or Dreamina generation without observing it.
 
-Use conventional commits if commits are requested. Never overwrite unrelated work or publish/install integrations without authorization. Keep all examples and environment templates free of real credentials.
+Whenever the user asks to code, refactor, fix, or document features, automatically commit the verified changes using Conventional Commits and push them to `origin` once checks pass (`lint`, sequential `typecheck`/`tests`/`build`/browser checks for code changes; `git diff --check` and link/config checks for doc-only edits), unless the user explicitly asks to leave changes uncommitted or local-only. Because `main` enforces required CI status checks, commit on a descriptive branch (`feat/`, `fix/`, `refactor/`, `docs/`), push to `origin`, open a PR with `gh pr create`, wait for all required checks to pass, and merge cleanly to `main` so Vercel and hosted Supabase stay in sync. Before staging, inspect `git status --short` and never include `.env*`, secrets, unrelated dirty work, or unauthorized integrations. Keep all examples and environment templates free of real credentials.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

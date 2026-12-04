@@ -4,9 +4,9 @@ import {
   ArrowRight,
   AudioLines,
   Check,
+  FileText,
   Film,
   FolderSync,
-  HardDrive,
   Image as ImageIcon,
   Layers,
   Link2,
@@ -18,12 +18,15 @@ import {
   Search,
   Server,
   Square,
-  FileText,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import type { DaemonJob, DaemonMediaFile } from "@/lib/client/daemon-client";
-import { useStudio } from "@/lib/client/studio-provider";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type {
+  DaemonJob,
+  DaemonMediaFile,
+  DaemonMediaInfo,
+} from "@/lib/client/daemon-client";
+import { useStudio, type DaemonState } from "@/lib/client/studio-provider";
 import {
   binCategories,
   formatScopes,
@@ -38,7 +41,14 @@ import {
   type RoughCutClip,
 } from "@/lib/domain";
 import {
+  clampRoughCutDurationMs,
+  nextTrackStartMs,
+  replaceItemById,
+  updateItemById,
+} from "./list-utils";
+import {
   Button,
+  Checkbox,
   Dialog,
   EmptyState,
   ErrorMessage,
@@ -138,6 +148,88 @@ function storageTiers(resource: Resource): ("local" | "cloud" | "external")[] {
   return tiers;
 }
 
+function buildIndexedResource(
+  file: DaemonMediaFile,
+  info: DaemonMediaInfo,
+  bin: BinCategory,
+  scope: FormatScope,
+): Resource {
+  const filename =
+    file.relativePath.split("/").pop()?.slice(0, 255) || "local-media";
+  const now = new Date().toISOString();
+  const maxDurationMs = videoFormatSettings.long_form.maxDuration * 1000;
+  const candidate: Resource = {
+    id: crypto.randomUUID(),
+    title: filename.replace(/\.[^/.]+$/, "").slice(0, 200) || filename,
+    kind: inferKind(info.mimeType, file.relativePath),
+    category: categoryForBin(bin),
+    binCategory: bin,
+    formatScope: scope,
+    url: "",
+    filename,
+    mimeType: info.mimeType?.slice(0, 150),
+    size: info.size,
+    notes:
+      info.size > 104857600
+        ? `Local master (${formatBytes(info.size)}) indexed via Local Companion Daemon.`
+        : "",
+    tags: [bin],
+    durationMs:
+      typeof info.durationMs === "number" &&
+      info.durationMs >= 0 &&
+      info.durationMs <= maxDurationMs
+        ? Math.round(info.durationMs)
+        : undefined,
+    resolution: info.resolution?.slice(0, 40),
+    fps:
+      typeof info.fps === "number" && info.fps > 0 && info.fps <= 240
+        ? info.fps
+        : undefined,
+    checksumSha256: /^[0-9a-f]{64}$/i.test(info.checksumSha256)
+      ? info.checksumSha256.toLowerCase()
+      : undefined,
+    localRelativePath: info.relativePath,
+    syncPolicy: info.size > 104857600 ? "local_only" : "sync_proxy",
+    createdAt: now,
+    updatedAt: now,
+  };
+  const parsed = resourceSchema.safeParse(candidate);
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues.map((issue) => issue.message).join(" "));
+  }
+  return parsed.data;
+}
+
+function buildClipFromResource(
+  resource: Resource,
+  existingClips: RoughCutClip[],
+): RoughCutClip {
+  const bin = getResourceBinCategory(resource);
+  const track: RoughCutClip["track"] =
+    resource.kind === "audio" ||
+    bin === "sfx" ||
+    bin === "music" ||
+    bin === "voiceover"
+      ? "audio"
+      : bin === "overlay"
+        ? "overlay"
+        : "video";
+
+  return {
+    id: crypto.randomUUID(),
+    label: resource.title.slice(0, 120),
+    track,
+    resourceId: resource.id,
+    ...(resource.localRelativePath
+      ? { localRelativePath: resource.localRelativePath }
+      : {}),
+    inMs: 0,
+    outMs: clampRoughCutDurationMs(resource.durationMs, 3000),
+    timelineStartMs: nextTrackStartMs(existingClips, track),
+    volume: 1,
+  };
+}
+
 type PreviewTarget =
   | { kind: "resource"; resource: Resource }
   | { kind: "local_file"; file: DaemonMediaFile };
@@ -185,7 +277,9 @@ export function EditHub({
     relativePath: string;
   } | null>(null);
 
-  const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
+  const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(
+    null,
+  );
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
@@ -231,10 +325,9 @@ export function EditHub({
     let disposed = false;
     void listLocalMedia()
       .then((files) => {
-        if (!disposed) {
-          setLocalFiles(files);
-          setLocalError("");
-        }
+        if (disposed) return;
+        setLocalFiles(files);
+        setLocalError("");
       })
       .catch((cause) => {
         if (!disposed) setLocalError(errorText(cause));
@@ -263,7 +356,6 @@ export function EditHub({
       : null;
   const activeProxyRelativePath = proxyJob?.relativePath ?? null;
 
-  // Poll active FFmpeg proxy job until terminal status.
   useEffect(() => {
     if (!activeProxyJobId || !activeProxyRelativePath) return;
     let disposed = false;
@@ -278,28 +370,27 @@ export function EditHub({
             const target = latestWorkspace.resources.find(
               (r) => r.localRelativePath === activeProxyRelativePath,
             );
-            if (target) {
-              try {
-                await updateWorkspaceRef.current({
-                  ...latestWorkspace,
-                  resources: latestWorkspace.resources.map((r) =>
-                    r.id === target.id
-                      ? {
-                          ...r,
-                          proxyRelativePath: nextJob.outputRelativePath,
-                          updatedAt: new Date().toISOString(),
-                        }
-                      : r,
-                  ),
-                });
-                notifyRef.current(`Proxy ready for ${target.title}.`);
-              } catch (cause) {
-                notifyRef.current(errorText(cause), "error");
-              }
-            } else {
+            if (!target) {
               notifyRef.current(
                 `Proxy generated at ${nextJob.outputRelativePath}.`,
               );
+              return;
+            }
+            try {
+              await updateWorkspaceRef.current({
+                ...latestWorkspace,
+                resources: updateItemById(
+                  latestWorkspace.resources,
+                  target.id,
+                  {
+                    proxyRelativePath: nextJob.outputRelativePath,
+                    updatedAt: new Date().toISOString(),
+                  },
+                ),
+              });
+              notifyRef.current(`Proxy ready for ${target.title}.`);
+            } catch (cause) {
+              notifyRef.current(errorText(cause), "error");
             }
           } else if (nextJob.status === "failed") {
             notifyRef.current(
@@ -328,38 +419,40 @@ export function EditHub({
     return counts;
   }, [workspace.resources]);
 
-  const filteredResources = useMemo(
-    () =>
-      workspace.resources.filter((resource) => {
-        const bin = getResourceBinCategory(resource);
-        const scope = getResourceFormatScope(resource);
-        const tiers = storageTiers(resource);
-        if (binFilter !== "all" && bin !== binFilter) return false;
-        if (
-          scopeFilter !== "all" &&
-          !(scopeFilter === "both"
-            ? scope === "both"
-            : scope === scopeFilter || scope === "both")
-        )
-          return false;
-        if (tierFilter !== "all" && !tiers.includes(tierFilter as "local" | "cloud" | "external"))
-          return false;
-        if (!query.trim()) return true;
-        const haystack = [
-          resource.title,
-          resource.notes,
-          resource.filename ?? "",
-          resource.localRelativePath ?? "",
-          resource.resolution ?? "",
-          binLabels[bin],
-          ...resource.tags,
-        ]
-          .join(" ")
-          .toLowerCase();
-        return haystack.includes(query.trim().toLowerCase());
-      }),
-    [binFilter, query, scopeFilter, tierFilter, workspace.resources],
-  );
+  const filteredResources = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    return workspace.resources.filter((resource) => {
+      const bin = getResourceBinCategory(resource);
+      const scope = getResourceFormatScope(resource);
+      const tiers = storageTiers(resource);
+      if (binFilter !== "all" && bin !== binFilter) return false;
+      if (
+        scopeFilter !== "all" &&
+        !(scopeFilter === "both"
+          ? scope === "both"
+          : scope === scopeFilter || scope === "both")
+      )
+        return false;
+      if (
+        tierFilter !== "all" &&
+        !tiers.includes(tierFilter as "local" | "cloud" | "external")
+      )
+        return false;
+      if (!normalizedQuery) return true;
+      const haystack = [
+        resource.title,
+        resource.notes,
+        resource.filename ?? "",
+        resource.localRelativePath ?? "",
+        resource.resolution ?? "",
+        binLabels[bin],
+        ...resource.tags,
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(normalizedQuery);
+    });
+  }, [binFilter, query, scopeFilter, tierFilter, workspace.resources]);
 
   const handleIndexFile = async (file: DaemonMediaFile) => {
     setIndexingPath(file.relativePath);
@@ -367,56 +460,13 @@ export function EditHub({
     try {
       const info = await indexLocalMedia(file.relativePath);
       const bin = autoInferBin ? inferBinFromPath(file.relativePath) : indexBin;
-      const filename =
-        file.relativePath.split("/").pop()?.slice(0, 255) || "local-media";
-      const now = new Date().toISOString();
-      const candidate: Resource = {
-        id: crypto.randomUUID(),
-        title: filename.replace(/\.[^/.]+$/, "").slice(0, 200) || filename,
-        kind: inferKind(info.mimeType, file.relativePath),
-        category: categoryForBin(bin),
-        binCategory: bin,
-        formatScope: indexScope,
-        url: "",
-        filename,
-        mimeType: info.mimeType?.slice(0, 150),
-        size: info.size,
-        notes:
-          info.size > 104857600
-            ? `Local master (${formatBytes(info.size)}) indexed via Local Companion Daemon.`
-            : "",
-        tags: [bin],
-        durationMs:
-          typeof info.durationMs === "number" &&
-          info.durationMs >= 0 &&
-          info.durationMs <= videoFormatSettings.long_form.maxDuration * 1000
-            ? Math.round(info.durationMs)
-            : undefined,
-        resolution: info.resolution?.slice(0, 40),
-        fps:
-          typeof info.fps === "number" && info.fps > 0 && info.fps <= 240
-            ? info.fps
-            : undefined,
-        checksumSha256: /^[0-9a-f]{64}$/i.test(info.checksumSha256)
-          ? info.checksumSha256.toLowerCase()
-          : undefined,
-        localRelativePath: info.relativePath,
-        syncPolicy: info.size > 104857600 ? "local_only" : "sync_proxy",
-        createdAt: now,
-        updatedAt: now,
-      };
-      const parsed = resourceSchema.safeParse(candidate);
-      if (!parsed.success) {
-        throw new Error(
-          parsed.error.issues.map((issue) => issue.message).join(" "),
-        );
-      }
+      const resource = buildIndexedResource(file, info, bin, indexScope);
       const latestWorkspace = workspaceRef.current;
       await updateWorkspace({
         ...latestWorkspace,
-        resources: [parsed.data, ...latestWorkspace.resources],
+        resources: [resource, ...latestWorkspace.resources],
       });
-      notify(`Indexed “${parsed.data.title}” into ${binLabels[bin]}.`);
+      notify(`Indexed “${resource.title}” into ${binLabels[bin]}.`);
     } catch (cause) {
       setLocalError(errorText(cause));
       notify(errorText(cause), "error");
@@ -455,36 +505,7 @@ export function EditHub({
     if (alsoAddRoughCutClip) {
       const existingClips = activeTargetEpisode.roughCut?.clips ?? [];
       const existingCaptions = activeTargetEpisode.roughCut?.captions ?? [];
-      const bin = getResourceBinCategory(resource);
-      const track: RoughCutClip["track"] =
-        resource.kind === "audio" || bin === "sfx" || bin === "music" || bin === "voiceover"
-          ? "audio"
-          : bin === "overlay"
-            ? "overlay"
-            : "video";
-      const trackClips = existingClips.filter((clip) => clip.track === track);
-      const timelineStartMs = trackClips.reduce(
-        (maxEnd, clip) =>
-          Math.max(maxEnd, clip.timelineStartMs + (clip.outMs - clip.inMs)),
-        0,
-      );
-      const durationMs =
-        resource.durationMs && resource.durationMs > 0
-          ? Math.min(resource.durationMs, 43200000)
-          : 3000;
-      const newClip: RoughCutClip = {
-        id: crypto.randomUUID(),
-        label: resource.title.slice(0, 120),
-        track,
-        resourceId: resource.id,
-        ...(resource.localRelativePath
-          ? { localRelativePath: resource.localRelativePath }
-          : {}),
-        inMs: 0,
-        outMs: Math.max(1, durationMs),
-        timelineStartMs,
-        volume: 1,
-      };
+      const newClip = buildClipFromResource(resource, existingClips);
       nextRoughCut = {
         clips: [...existingClips, newClip],
         captions: existingCaptions,
@@ -495,16 +516,12 @@ export function EditHub({
     try {
       await updateWorkspace({
         ...workspace,
-        episodes: workspace.episodes.map((ep) =>
-          ep.id === activeTargetEpisode.id
-            ? {
-                ...ep,
-                resourceIds: nextResourceIds,
-                ...(nextRoughCut ? { roughCut: nextRoughCut } : {}),
-                updatedAt: new Date().toISOString(),
-              }
-            : ep,
-        ),
+        episodes: replaceItemById(workspace.episodes, {
+          ...activeTargetEpisode,
+          resourceIds: nextResourceIds,
+          ...(nextRoughCut ? { roughCut: nextRoughCut } : {}),
+          updatedAt: new Date().toISOString(),
+        }),
       });
       notify(
         alsoAddRoughCutClip
@@ -561,7 +578,6 @@ export function EditHub({
     <div className="edit-hub">
       <div className="page-heading">
         <div>
-          <span className="eyebrow">CROSS-FORMAT MEDIA BINS</span>
           <h1>
             Centralized <em>Edit Hub.</em>
           </h1>
@@ -590,7 +606,11 @@ export function EditHub({
         </div>
       </div>
 
-      <div className="bin-chip-strip" role="group" aria-label="Filter by edit bin">
+      <div
+        className="bin-chip-strip"
+        role="group"
+        aria-label="Filter by edit bin"
+      >
         <button
           type="button"
           className={`bin-chip ${binFilter === "all" ? "active" : ""}`}
@@ -624,7 +644,11 @@ export function EditHub({
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-        <SelectField label="Bin category" value={binFilter} onChange={setBinFilter}>
+        <SelectField
+          label="Bin category"
+          value={binFilter}
+          onChange={setBinFilter}
+        >
           <option value="all">All bins</option>
           {binCategories.map((bin) => (
             <option key={bin} value={bin}>
@@ -632,7 +656,11 @@ export function EditHub({
             </option>
           ))}
         </SelectField>
-        <SelectField label="Format scope" value={scopeFilter} onChange={setScopeFilter}>
+        <SelectField
+          label="Format scope"
+          value={scopeFilter}
+          onChange={setScopeFilter}
+        >
           <option value="all">All formats</option>
           {formatScopes.map((scope) => (
             <option key={scope} value={scope}>
@@ -640,7 +668,11 @@ export function EditHub({
             </option>
           ))}
         </SelectField>
-        <SelectField label="Storage tier" value={tierFilter} onChange={setTierFilter}>
+        <SelectField
+          label="Storage tier"
+          value={tierFilter}
+          onChange={setTierFilter}
+        >
           <option value="all">All storage tiers</option>
           <option value="local">Local daemon disk</option>
           <option value="cloud">Supabase Storage (&lt;= 100 MB)</option>
@@ -652,359 +684,62 @@ export function EditHub({
         </span>
       </div>
 
-      <section className="daemon-media-panel">
-        <SectionHeading
-          eyebrow="LOCAL COMPANION DAEMON"
-          title="Workstation disk & proxy pipeline"
-          description={
-            daemon?.connected
-              ? `Connected to ${daemon.rootDir || daemon.url} · FFmpeg ${daemon.ffmpegAvailable ? "ready" : "missing"} · FFprobe ${daemon.ffprobeAvailable ? "ready" : "missing"}`
-              : "Local disk files (>100 MB masters, raw Veo/Dreamina takes, and FFmpeg proxies) require your loopback daemon."
-          }
-          action={
-            daemon?.connected ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                isDisabled={loadingLocal}
-                onPress={() => {
-                  void scanLocalMedia();
-                }}
-              >
-                <RefreshCw size={14} />
-                {loadingLocal ? "Scanning…" : "Rescan local disk"}
-              </Button>
-            ) : (
-              <Button variant="secondary" size="sm" onPress={onOpenSettings}>
-                <Server size={14} /> Pair daemon in Settings
-              </Button>
-            )
-          }
-        />
-
-        {!daemon?.connected ? (
-          <div className="info-callout">
-            <HardDrive size={19} />
-            <div>
-              <p>
-                Local Companion Daemon is offline. To browse files in your
-                local <code>VidelityWorkspace</code> folder, compute SHA-256 +
-                FFprobe metadata, or build edit proxies, start the daemon on{" "}
-                <code>127.0.0.1</code> and paste its one-time pairing token in{" "}
-                <strong>Channel &amp; settings</strong>. Cloud and external assets
-                below remain available.
-              </p>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="daemon-index-controls">
-              <label className="sf-checkbox">
-                <input
-                  type="checkbox"
-                  checked={autoInferBin}
-                  onChange={(event) => setAutoInferBin(event.target.checked)}
-                />
-                <span>Infer bin category from folder path</span>
-              </label>
-              {!autoInferBin && (
-                <SelectField
-                  label="Index into bin"
-                  value={indexBin}
-                  onChange={(value) => setIndexBin(value as BinCategory)}
-                >
-                  {binCategories.map((bin) => (
-                    <option key={bin} value={bin}>
-                      {binLabels[bin]}
-                    </option>
-                  ))}
-                </SelectField>
-              )}
-              <SelectField
-                label="Default format scope"
-                value={indexScope}
-                onChange={(value) => setIndexScope(value as FormatScope)}
-              >
-                {formatScopes.map((scope) => (
-                  <option key={scope} value={scope}>
-                    {scopeLabels[scope]}
-                  </option>
-                ))}
-              </SelectField>
-            </div>
-
-            {localError && <ErrorMessage error={localError} />}
-
-            {proxyJob && (
-              <div className="daemon-job-banner" role="status">
-                <div className="daemon-job-head">
-                  <strong>
-                    Proxy job · {proxyJob.relativePath} ({humanize(proxyJob.job.status)})
-                  </strong>
-                  <span>{proxyJob.job.progress}%</span>
-                </div>
-                <div className="progress-track">
-                  <span style={{ width: `${proxyJob.job.progress}%` }} />
-                </div>
-                <div className="daemon-job-foot">
-                  <span>{proxyJob.job.message}</span>
-                  {["queued", "running"].includes(proxyJob.job.status) && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onPress={() => {
-                        void cancelDaemonJob(proxyJob.job.id).catch((cause) =>
-                          setLocalError(errorText(cause)),
-                        );
-                      }}
-                    >
-                      <Square size={13} /> Cancel job
-                    </Button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {loadingLocal ? (
-              <p className="field-hint">
-                <LoaderCircle size={14} className="spin" /> Scanning local workspace
-                media…
-              </p>
-            ) : visibleLocalFiles.length ? (
-              <div className="daemon-file-list">
-                {visibleLocalFiles.map((file) => {
-                  const indexed = workspace.resources.find(
-                    (resource) => resource.localRelativePath === file.relativePath,
-                  );
-                  const inferredKind = inferKind(undefined, file.relativePath);
-                  return (
-                    <div className="daemon-file-row" key={file.relativePath}>
-                      <div className="daemon-file-meta">
-                        <strong>{file.relativePath}</strong>
-                        <span>
-                          {formatBytes(file.size)} · Modified{" "}
-                          {new Date(file.modifiedAt).toLocaleDateString("en-US")}
-                          {indexed ? ` · Indexed as “${indexed.title}”` : ""}
-                          {indexed?.proxyRelativePath
-                            ? ` · Proxy: ${indexed.proxyRelativePath}`
-                            : ""}
-                        </span>
-                      </div>
-                      <div className="button-row">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onPress={() => {
-                            void openPreview({ kind: "local_file", file });
-                          }}
-                        >
-                          <Play size={14} /> Preview
-                        </Button>
-                        {inferredKind === "video" && daemon.ffmpegAvailable && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            isDisabled={Boolean(
-                              proxyJob &&
-                                ["queued", "running"].includes(proxyJob.job.status),
-                            )}
-                            onPress={() => {
-                              void handleStartProxy(file.relativePath);
-                            }}
-                          >
-                            <FolderSync size={14} /> Build proxy
-                          </Button>
-                        )}
-                        {indexed ? (
-                          <span className="tier-pill tier-local">
-                            <Check size={13} /> Indexed
-                          </span>
-                        ) : (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            isDisabled={isSaving || indexingPath !== null}
-                            onPress={() => {
-                              void handleIndexFile(file);
-                            }}
-                          >
-                            <Plus size={14} />
-                            {indexingPath === file.relativePath
-                              ? "Indexing…"
-                              : "Index to Edit Hub"}
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="inline-empty">
-                No media files discovered yet in your local workspace root. Add
-                files under <code>shared-bins/</code> or{" "}
-                <code>episodes/&lt;id&gt;/takes/</code> and rescan.
-              </p>
-            )}
-          </>
-        )}
-      </section>
+      <DaemonMediaPanel
+        daemon={daemon}
+        resources={workspace.resources}
+        visibleLocalFiles={visibleLocalFiles}
+        loadingLocal={loadingLocal}
+        localError={localError}
+        indexingPath={indexingPath}
+        indexBin={indexBin}
+        indexScope={indexScope}
+        autoInferBin={autoInferBin}
+        proxyJob={proxyJob}
+        isSaving={isSaving}
+        onOpenSettings={onOpenSettings}
+        onScanLocalMedia={() => {
+          void scanLocalMedia();
+        }}
+        onChangeAutoInferBin={setAutoInferBin}
+        onChangeIndexBin={setIndexBin}
+        onChangeIndexScope={setIndexScope}
+        onCancelProxyJob={(jobId) => {
+          void cancelDaemonJob(jobId).catch((cause) =>
+            setLocalError(errorText(cause)),
+          );
+        }}
+        onPreviewLocalFile={(file) => {
+          void openPreview({ kind: "local_file", file });
+        }}
+        onStartProxy={(relativePath) => {
+          void handleStartProxy(relativePath);
+        }}
+        onIndexFile={(file) => {
+          void handleIndexFile(file);
+        }}
+      />
 
       {filteredResources.length ? (
         <div className="edit-hub-grid">
-          {filteredResources.map((resource) => {
-            const Icon = kindIcons[resource.kind];
-            const bin = getResourceBinCategory(resource);
-            const scope = getResourceFormatScope(resource);
-            const tiers = storageTiers(resource);
-            const isAttached = Boolean(
-              activeTargetEpisode?.resourceIds.includes(resource.id),
-            );
-            const canPreview = Boolean(
-              resource.storagePath || resource.localRelativePath || resource.url,
-            );
-            return (
-              <article className="edit-hub-card" key={resource.id}>
-                <div className="edit-hub-card-top">
-                  <span className="toolkit-icon purple">
-                    <Icon size={18} />
-                  </span>
-                  <div className="edit-hub-card-badges">
-                    <span className="tier-pill">{binLabels[bin]}</span>
-                    <span className="tier-pill">
-                      {scope === "both"
-                        ? "9:16 + 16:9"
-                        : scope === "short"
-                          ? "9:16 Short"
-                          : "16:9 Long-form"}
-                    </span>
-                    {tiers.map((tier) => (
-                      <span className={`tier-pill tier-${tier}`} key={tier}>
-                        {tier === "local"
-                          ? "Local disk"
-                          : tier === "cloud"
-                            ? "Cloud"
-                            : "HTTPS link"}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <h3>{resource.title}</h3>
-                <p className="edit-hub-card-notes">
-                  {resource.localRelativePath ||
-                    resource.notes ||
-                    resource.filename ||
-                    resource.url ||
-                    "Saved metadata"}
-                </p>
-
-                <dl className="edit-hub-specs">
-                  {typeof resource.durationMs === "number" && (
-                    <div>
-                      <dt>Duration</dt>
-                      <dd>{formatMs(resource.durationMs)}</dd>
-                    </div>
-                  )}
-                  {resource.resolution && (
-                    <div>
-                      <dt>Resolution</dt>
-                      <dd>{resource.resolution}</dd>
-                    </div>
-                  )}
-                  {resource.fps && (
-                    <div>
-                      <dt>FPS</dt>
-                      <dd>{resource.fps}</dd>
-                    </div>
-                  )}
-                  {resource.proxyRelativePath && (
-                    <div>
-                      <dt>Proxy</dt>
-                      <dd>Ready</dd>
-                    </div>
-                  )}
-                </dl>
-
-                {resource.tags.length > 0 && (
-                  <div className="tag-list">
-                    {resource.tags.slice(0, 5).map((tag) => (
-                      <span key={tag}>{tag}</span>
-                    ))}
-                  </div>
-                )}
-
-                <div className="edit-hub-card-actions">
-                  {canPreview && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onPress={() => {
-                        void openPreview({ kind: "resource", resource });
-                      }}
-                    >
-                      <Play size={14} /> Preview
-                    </Button>
-                  )}
-                  {resource.localRelativePath &&
-                    resource.kind === "video" &&
-                    daemon?.connected &&
-                    daemon.ffmpegAvailable && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onPress={() => {
-                          void handleStartProxy(resource.localRelativePath!);
-                        }}
-                      >
-                        <FolderSync size={14} /> Proxy
-                      </Button>
-                    )}
-                  {activeTargetEpisode && (
-                    <>
-                      <Button
-                        variant={isAttached ? "ghost" : "secondary"}
-                        size="sm"
-                        isDisabled={isSaving}
-                        onPress={() => {
-                          void attachResourceToEpisode(resource, false);
-                        }}
-                      >
-                        {isAttached ? (
-                          <>
-                            <Check size={14} /> Attached
-                          </>
-                        ) : (
-                          <>
-                            <Layers size={14} /> Attach to episode
-                          </>
-                        )}
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        isDisabled={isSaving}
-                        onPress={() => {
-                          void attachResourceToEpisode(resource, true);
-                        }}
-                      >
-                        <Scissors size={14} /> Add to rough cut
-                      </Button>
-                    </>
-                  )}
-                  {activeTargetEpisode && isAttached && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onPress={() => onOpenEpisode(activeTargetEpisode)}
-                    >
-                      Open episode <ArrowRight size={14} />
-                    </Button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+          {filteredResources.map((resource) => (
+            <EditHubCard
+              key={resource.id}
+              resource={resource}
+              daemon={daemon}
+              activeTargetEpisode={activeTargetEpisode}
+              isSaving={isSaving}
+              onPreview={() => {
+                void openPreview({ kind: "resource", resource });
+              }}
+              onStartProxy={(relativePath) => {
+                void handleStartProxy(relativePath);
+              }}
+              onAttach={(alsoAddRoughCutClip) => {
+                void attachResourceToEpisode(resource, alsoAddRoughCutClip);
+              }}
+              onOpenEpisode={onOpenEpisode}
+            />
+          ))}
         </div>
       ) : (
         <EmptyState
@@ -1014,83 +749,481 @@ export function EditHub({
       )}
 
       {previewTarget && (
-        <Dialog
-          title={
-            previewTarget.kind === "resource"
-              ? previewTarget.resource.title
-              : previewTarget.file.relativePath
-          }
-          description={
-            previewTarget.kind === "resource"
-              ? `${binLabels[getResourceBinCategory(previewTarget.resource)]} · ${scopeLabels[getResourceFormatScope(previewTarget.resource)]}`
-              : `Local Companion Daemon stream · ${formatBytes(previewTarget.file.size)}`
-          }
+        <EditHubPreviewDialog
+          target={previewTarget}
+          url={previewUrl}
+          loading={previewLoading}
+          error={previewError}
           onClose={closePreview}
-          wide
-        >
-          {previewLoading && (
-            <div className="preview-placeholder">
-              <LoaderCircle className="spin" size={24} />
-              <p>Loading media preview…</p>
-            </div>
-          )}
-          {previewError && <ErrorMessage error={previewError} />}
-          {previewUrl &&
-            (() => {
-              const mediaKind =
-                previewTarget.kind === "resource"
-                  ? previewTarget.resource.kind
-                  : inferKind(undefined, previewTarget.file.relativePath);
-              if (mediaKind === "image") {
-                return (
-                  <Image
-                    className="resource-media"
-                    src={previewUrl}
-                    alt={
-                      previewTarget.kind === "resource"
-                        ? previewTarget.resource.title
-                        : previewTarget.file.relativePath
-                    }
-                    width={1200}
-                    height={800}
-                    unoptimized
-                    style={{ height: "auto" }}
-                  />
-                );
-              }
-              if (mediaKind === "video") {
-                return (
-                  <video
-                    className="resource-media"
-                    src={previewUrl}
-                    controls
-                    preload="metadata"
-                  />
-                );
-              }
-              if (mediaKind === "audio") {
-                return (
-                  <audio
-                    className="resource-audio"
-                    src={previewUrl}
-                    controls
-                    preload="metadata"
-                  />
-                );
-              }
-              return (
-                <p className="field-hint">
-                  Preview link resolved: <code>{previewUrl}</code>
-                </p>
-              );
-            })()}
-          <div className="dialog-actions">
-            <Button variant="secondary" onPress={closePreview}>
-              Close
-            </Button>
-          </div>
-        </Dialog>
+        />
       )}
     </div>
+  );
+}
+
+function DaemonMediaPanel({
+  daemon,
+  resources,
+  visibleLocalFiles,
+  loadingLocal,
+  localError,
+  indexingPath,
+  indexBin,
+  indexScope,
+  autoInferBin,
+  proxyJob,
+  isSaving,
+  onOpenSettings,
+  onScanLocalMedia,
+  onChangeAutoInferBin,
+  onChangeIndexBin,
+  onChangeIndexScope,
+  onCancelProxyJob,
+  onPreviewLocalFile,
+  onStartProxy,
+  onIndexFile,
+}: {
+  daemon: DaemonState;
+  resources: Resource[];
+  visibleLocalFiles: DaemonMediaFile[];
+  loadingLocal: boolean;
+  localError: string;
+  indexingPath: string | null;
+  indexBin: BinCategory;
+  indexScope: FormatScope;
+  autoInferBin: boolean;
+  proxyJob: { job: DaemonJob; relativePath: string } | null;
+  isSaving: boolean;
+  onOpenSettings: () => void;
+  onScanLocalMedia: () => void;
+  onChangeAutoInferBin: (value: boolean) => void;
+  onChangeIndexBin: (value: BinCategory) => void;
+  onChangeIndexScope: (value: FormatScope) => void;
+  onCancelProxyJob: (jobId: string) => void;
+  onPreviewLocalFile: (file: DaemonMediaFile) => void;
+  onStartProxy: (relativePath: string) => void;
+  onIndexFile: (file: DaemonMediaFile) => void;
+}) {
+  const isProxyActive = Boolean(
+    proxyJob && ["queued", "running"].includes(proxyJob.job.status),
+  );
+
+  return (
+    <section className="daemon-media-panel">
+      <SectionHeading
+        title="Workstation disk & proxy pipeline"
+        description={
+          daemon?.connected
+            ? `Connected to ${daemon.rootDir || daemon.url} · FFmpeg ${daemon.ffmpegAvailable ? "ready" : "missing"} · FFprobe ${daemon.ffprobeAvailable ? "ready" : "missing"}`
+            : "Local disk files (>100 MB masters, raw Veo/Dreamina takes, and FFmpeg proxies) require your loopback daemon."
+        }
+        action={
+          daemon?.connected ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              isDisabled={loadingLocal}
+              onPress={onScanLocalMedia}
+            >
+              <RefreshCw size={14} />
+              {loadingLocal ? "Scanning…" : "Rescan local disk"}
+            </Button>
+          ) : (
+            <Button variant="secondary" size="sm" onPress={onOpenSettings}>
+              <Server size={14} /> Pair daemon in Settings
+            </Button>
+          )
+        }
+      />
+
+      {!daemon?.connected ? (
+        <details className="retained-prompts">
+          <summary>
+            Daemon offline · how to enable local disk discovery
+          </summary>
+          <p className="field-hint">
+            Start the daemon on <code>127.0.0.1</code> and paste its one-time
+            pairing token in <strong>Channel &amp; settings</strong> to scan{" "}
+            <code>VidelityWorkspace</code>, compute SHA-256 + FFprobe metadata,
+            and build edit proxies. Cloud and external assets below remain
+            available.
+          </p>
+        </details>
+      ) : (
+        <>
+          <div className="daemon-index-controls">
+            <Checkbox
+              label="Infer bin category from folder path"
+              checked={autoInferBin}
+              onChange={onChangeAutoInferBin}
+            />
+            {!autoInferBin && (
+              <SelectField
+                label="Index into bin"
+                value={indexBin}
+                onChange={(value) => onChangeIndexBin(value as BinCategory)}
+              >
+                {binCategories.map((bin) => (
+                  <option key={bin} value={bin}>
+                    {binLabels[bin]}
+                  </option>
+                ))}
+              </SelectField>
+            )}
+            <SelectField
+              label="Default format scope"
+              value={indexScope}
+              onChange={(value) => onChangeIndexScope(value as FormatScope)}
+            >
+              {formatScopes.map((scope) => (
+                <option key={scope} value={scope}>
+                  {scopeLabels[scope]}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+
+          {localError && <ErrorMessage error={localError} />}
+
+          {proxyJob && (
+            <div className="daemon-job-banner" role="status">
+              <div className="daemon-job-head">
+                <strong>
+                  Proxy job · {proxyJob.relativePath} (
+                  {humanize(proxyJob.job.status)})
+                </strong>
+                <span>{proxyJob.job.progress}%</span>
+              </div>
+              <div className="progress-track">
+                <span style={{ width: `${proxyJob.job.progress}%` }} />
+              </div>
+              <div className="daemon-job-foot">
+                <span>{proxyJob.job.message}</span>
+                {isProxyActive && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => onCancelProxyJob(proxyJob.job.id)}
+                  >
+                    <Square size={13} /> Cancel job
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {loadingLocal ? (
+            <p className="field-hint">
+              <LoaderCircle size={14} className="spin" /> Scanning local
+              workspace media…
+            </p>
+          ) : visibleLocalFiles.length ? (
+            <div className="daemon-file-list">
+              {visibleLocalFiles.map((file) => {
+                const indexed = resources.find(
+                  (resource) => resource.localRelativePath === file.relativePath,
+                );
+                const inferredKind = inferKind(undefined, file.relativePath);
+                return (
+                  <div className="daemon-file-row" key={file.relativePath}>
+                    <div className="daemon-file-meta">
+                      <strong>{file.relativePath}</strong>
+                      <span>
+                        {formatBytes(file.size)} · Modified{" "}
+                        {new Date(file.modifiedAt).toLocaleDateString("en-US")}
+                        {indexed ? ` · Indexed as “${indexed.title}”` : ""}
+                        {indexed?.proxyRelativePath
+                          ? ` · Proxy: ${indexed.proxyRelativePath}`
+                          : ""}
+                      </span>
+                    </div>
+                    <div className="button-row">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onPress={() => onPreviewLocalFile(file)}
+                      >
+                        <Play size={14} /> Preview
+                      </Button>
+                      {inferredKind === "video" && daemon.ffmpegAvailable && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          isDisabled={isProxyActive}
+                          onPress={() => onStartProxy(file.relativePath)}
+                        >
+                          <FolderSync size={14} /> Build proxy
+                        </Button>
+                      )}
+                      {indexed ? (
+                        <span className="tier-pill tier-local">
+                          <Check size={13} /> Indexed
+                        </span>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          isDisabled={isSaving || indexingPath !== null}
+                          onPress={() => onIndexFile(file)}
+                        >
+                          <Plus size={14} />
+                          {indexingPath === file.relativePath
+                            ? "Indexing…"
+                            : "Index to Edit Hub"}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="inline-empty">
+              No media files discovered yet in your local workspace root. Add
+              files under <code>shared-bins/</code> or{" "}
+              <code>episodes/&lt;id&gt;/takes/</code> and rescan.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function EditHubCard({
+  resource,
+  daemon,
+  activeTargetEpisode,
+  isSaving,
+  onPreview,
+  onStartProxy,
+  onAttach,
+  onOpenEpisode,
+}: {
+  resource: Resource;
+  daemon: DaemonState;
+  activeTargetEpisode: Episode | null;
+  isSaving: boolean;
+  onPreview: () => void;
+  onStartProxy: (relativePath: string) => void;
+  onAttach: (alsoAddRoughCutClip: boolean) => void;
+  onOpenEpisode: (episode: Episode) => void;
+}) {
+  const Icon = kindIcons[resource.kind];
+  const bin = getResourceBinCategory(resource);
+  const scope = getResourceFormatScope(resource);
+  const tiers = storageTiers(resource);
+  const isAttached = Boolean(
+    activeTargetEpisode?.resourceIds.includes(resource.id),
+  );
+  const canPreview = Boolean(
+    resource.storagePath || resource.localRelativePath || resource.url,
+  );
+  const canBuildProxy = Boolean(
+    resource.localRelativePath &&
+      resource.kind === "video" &&
+      daemon?.connected &&
+      daemon.ffmpegAvailable,
+  );
+
+  return (
+    <article className="edit-hub-card">
+      <div className="edit-hub-card-top">
+        <span className="toolkit-icon purple">
+          <Icon size={18} />
+        </span>
+        <div className="edit-hub-card-badges">
+          <span className="tier-pill">{binLabels[bin]}</span>
+          <span className="tier-pill">
+            {scope === "both"
+              ? "9:16 + 16:9"
+              : scope === "short"
+                ? "9:16 Short"
+                : "16:9 Long-form"}
+          </span>
+          {tiers.map((tier) => (
+            <span className={`tier-pill tier-${tier}`} key={tier}>
+              {tier === "local"
+                ? "Local disk"
+                : tier === "cloud"
+                  ? "Cloud"
+                  : "HTTPS link"}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <h3>{resource.title}</h3>
+      <p className="edit-hub-card-notes">
+        {resource.localRelativePath ||
+          resource.notes ||
+          resource.filename ||
+          resource.url ||
+          "Saved metadata"}
+      </p>
+
+      <dl className="edit-hub-specs">
+        {typeof resource.durationMs === "number" && (
+          <div>
+            <dt>Duration</dt>
+            <dd>{formatMs(resource.durationMs)}</dd>
+          </div>
+        )}
+        {resource.resolution && (
+          <div>
+            <dt>Resolution</dt>
+            <dd>{resource.resolution}</dd>
+          </div>
+        )}
+        {resource.fps && (
+          <div>
+            <dt>FPS</dt>
+            <dd>{resource.fps}</dd>
+          </div>
+        )}
+        {resource.proxyRelativePath && (
+          <div>
+            <dt>Proxy</dt>
+            <dd>Ready</dd>
+          </div>
+        )}
+      </dl>
+
+      {resource.tags.length > 0 && (
+        <div className="tag-list">
+          {resource.tags.slice(0, 5).map((tag) => (
+            <span key={tag}>{tag}</span>
+          ))}
+        </div>
+      )}
+
+      <div className="edit-hub-card-actions">
+        {canPreview && (
+          <Button variant="ghost" size="sm" onPress={onPreview}>
+            <Play size={14} /> Preview
+          </Button>
+        )}
+        {canBuildProxy && resource.localRelativePath && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onPress={() => onStartProxy(resource.localRelativePath!)}
+          >
+            <FolderSync size={14} /> Proxy
+          </Button>
+        )}
+        {activeTargetEpisode && (
+          <>
+            <Button
+              variant={isAttached ? "ghost" : "secondary"}
+              size="sm"
+              isDisabled={isSaving}
+              onPress={() => onAttach(false)}
+            >
+              {isAttached ? (
+                <>
+                  <Check size={14} /> Attached
+                </>
+              ) : (
+                <>
+                  <Layers size={14} /> Attach to episode
+                </>
+              )}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              isDisabled={isSaving}
+              onPress={() => onAttach(true)}
+            >
+              <Scissors size={14} /> Add to rough cut
+            </Button>
+          </>
+        )}
+        {activeTargetEpisode && isAttached && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onPress={() => onOpenEpisode(activeTargetEpisode)}
+          >
+            Open episode <ArrowRight size={14} />
+          </Button>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function EditHubPreviewDialog({
+  target,
+  url,
+  loading,
+  error,
+  onClose,
+}: {
+  target: PreviewTarget;
+  url: string;
+  loading: boolean;
+  error: string;
+  onClose: () => void;
+}) {
+  const title =
+    target.kind === "resource" ? target.resource.title : target.file.relativePath;
+  const description =
+    target.kind === "resource"
+      ? `${binLabels[getResourceBinCategory(target.resource)]} · ${scopeLabels[getResourceFormatScope(target.resource)]}`
+      : `Local Companion Daemon stream · ${formatBytes(target.file.size)}`;
+  const mediaKind =
+    target.kind === "resource"
+      ? target.resource.kind
+      : inferKind(undefined, target.file.relativePath);
+
+  return (
+    <Dialog title={title} description={description} onClose={onClose} wide>
+      {loading && (
+        <div className="preview-placeholder">
+          <LoaderCircle className="spin" size={24} />
+          <p>Loading media preview…</p>
+        </div>
+      )}
+      {error && <ErrorMessage error={error} />}
+      {url && mediaKind === "image" && (
+        <Image
+          className="resource-media"
+          src={url}
+          alt={title}
+          width={1200}
+          height={800}
+          unoptimized
+          style={{ height: "auto" }}
+        />
+      )}
+      {url && mediaKind === "video" && (
+        <video
+          className="resource-media"
+          src={url}
+          controls
+          preload="metadata"
+        />
+      )}
+      {url && mediaKind === "audio" && (
+        <audio
+          className="resource-audio"
+          src={url}
+          controls
+          preload="metadata"
+        />
+      )}
+      {url && !["image", "video", "audio"].includes(mediaKind) && (
+        <p className="field-hint">
+          Preview link resolved: <code>{url}</code>
+        </p>
+      )}
+      <div className="dialog-actions">
+        <Button variant="secondary" onPress={onClose}>
+          Close
+        </Button>
+      </div>
+    </Dialog>
   );
 }

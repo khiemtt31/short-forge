@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, Check, Download, GitMerge } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   useStudio,
   type ConflictState,
@@ -71,37 +71,57 @@ function episodeChangedFields(local?: Episode, remote?: Episode): string[] {
   if (
     local.format !== remote.format ||
     local.durationSeconds !== remote.durationSeconds
-  )
+  ) {
     changed.push("Format & runtime");
+  }
   if (
     local.concept !== remote.concept ||
     local.hook !== remote.hook ||
     local.synopsis !== remote.synopsis
-  )
+  ) {
     changed.push("Creative brief");
-  if (JSON.stringify(local.facts) !== JSON.stringify(remote.facts))
+  }
+  if (JSON.stringify(local.facts) !== JSON.stringify(remote.facts)) {
     changed.push("Facts");
-  if (JSON.stringify(local.beats) !== JSON.stringify(remote.beats))
+  }
+  if (JSON.stringify(local.beats) !== JSON.stringify(remote.beats)) {
     changed.push("Storyboard");
-  if (JSON.stringify(local.dreamina) !== JSON.stringify(remote.dreamina))
+  }
+  if (JSON.stringify(local.dreamina) !== JSON.stringify(remote.dreamina)) {
     changed.push("Dreamina prompts");
-  if (JSON.stringify(local.aiScenes) !== JSON.stringify(remote.aiScenes))
+  }
+  if (JSON.stringify(local.aiScenes) !== JSON.stringify(remote.aiScenes)) {
     changed.push("AI scenes & takes");
-  if (JSON.stringify(local.roughCut) !== JSON.stringify(remote.roughCut))
+  }
+  if (JSON.stringify(local.roughCut) !== JSON.stringify(remote.roughCut)) {
     changed.push("Rough cut & captions");
+  }
   if (
     JSON.stringify(local.publishing) !== JSON.stringify(remote.publishing) ||
     JSON.stringify(local.metrics) !== JSON.stringify(remote.metrics)
-  )
+  ) {
     changed.push("Publishing & metrics");
+  }
   if (local.notes !== remote.notes) changed.push("Notes");
   return changed;
 }
 
-function statusBadgeLabel(status: WorkspaceEntityDiff<unknown>["status"]): string {
+function statusBadgeLabel(
+  status: WorkspaceEntityDiff<unknown>["status"],
+): string {
   if (status === "added") return "Local only";
   if (status === "removed") return "Cloud / MCP only";
   return "Modified in both";
+}
+
+function formatSchemaIssues(
+  issues: { path: PropertyKey[]; message: string }[],
+  limit: number,
+): string {
+  return issues
+    .map((issue) => `${issue.path.map(String).join(".")}: ${issue.message}`)
+    .slice(0, limit)
+    .join(" ");
 }
 
 function SideChoiceToggle({
@@ -116,7 +136,11 @@ function SideChoiceToggle({
   disabled?: boolean;
 }) {
   return (
-    <div className="segmented-control conflict-toggle" role="group" aria-label={label}>
+    <div
+      className="segmented-control conflict-toggle"
+      role="group"
+      aria-label={label}
+    >
       <button
         type="button"
         className={value === "local" ? "active" : ""}
@@ -139,133 +163,223 @@ function SideChoiceToggle({
   );
 }
 
+function ConflictSideShell({
+  sideLabel,
+  selected,
+  empty,
+  children,
+}: {
+  sideLabel: string;
+  selected: boolean;
+  empty: boolean;
+  children?: ReactNode;
+}) {
+  const classes = [
+    "conflict-side",
+    empty ? "conflict-side-empty" : "",
+    selected ? "conflict-side-selected" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <div className={classes}>
+      <span className="eyebrow">{sideLabel}</span>
+      {empty ? <p>Not present in this version.</p> : children}
+    </div>
+  );
+}
+
+function ConflictSectionCard({
+  eyebrow,
+  title,
+  subtitle,
+  toggleLabel,
+  choice,
+  onChoice,
+  busy,
+  localBody,
+  remoteBody,
+}: {
+  eyebrow: string;
+  title: string;
+  subtitle?: string;
+  toggleLabel: string;
+  choice: Side;
+  onChoice: (side: Side) => void;
+  busy: boolean;
+  localBody: ReactNode;
+  remoteBody: ReactNode;
+}) {
+  return (
+    <section className="conflict-item">
+      <div className="conflict-item-head">
+        <div>
+          <span className="eyebrow">{eyebrow}</span>
+          <h3>{title}</h3>
+          {subtitle && <span className="field-hint">{subtitle}</span>}
+        </div>
+        <SideChoiceToggle
+          label={toggleLabel}
+          value={choice}
+          onChange={onChoice}
+          disabled={busy}
+        />
+      </div>
+      <div className="conflict-grid">
+        {localBody}
+        {remoteBody}
+      </div>
+    </section>
+  );
+}
+
 function EpisodeSideCard({
   sideLabel,
+  selected,
   episode,
 }: {
   sideLabel: string;
+  selected: boolean;
   episode?: Episode;
 }) {
-  if (!episode) {
-    return (
-      <div className="conflict-side conflict-side-empty">
-        <span className="eyebrow">{sideLabel}</span>
-        <p>Not present in this version.</p>
-      </div>
-    );
-  }
   return (
-    <div className="conflict-side">
-      <span className="eyebrow">{sideLabel}</span>
-      <strong>{episode.title}</strong>
-      <p>
-        {humanize(episode.status)} · {videoFormatSettings[episode.format].label} (
-        {episode.aspectRatio}) · {formatDuration(episode.durationSeconds)}
-      </p>
-      <p>
-        {episode.beats.length} beats · {episode.facts.length} facts ·{" "}
-        {episode.aiScenes?.length ?? 0} AI scenes ·{" "}
-        {episode.roughCut?.clips.length ?? 0} rough-cut clips
-      </p>
-      {episode.hook && <p className="conflict-snippet">Hook: {episode.hook}</p>}
-      <small>Updated {new Date(episode.updatedAt).toLocaleString("en-US")}</small>
-    </div>
+    <ConflictSideShell sideLabel={sideLabel} selected={selected} empty={!episode}>
+      {episode && (
+        <>
+          <strong>{episode.title}</strong>
+          <p className="tabular-nums">
+            {humanize(episode.status)} ·{" "}
+            {videoFormatSettings[episode.format].label} ({episode.aspectRatio}) ·{" "}
+            {formatDuration(episode.durationSeconds)}
+          </p>
+          <p className="tabular-nums">
+            {episode.beats.length} beats · {episode.facts.length} facts ·{" "}
+            {episode.aiScenes?.length ?? 0} AI scenes ·{" "}
+            {episode.roughCut?.clips.length ?? 0} rough-cut clips
+          </p>
+          {episode.hook && (
+            <p className="conflict-snippet">Hook: {episode.hook}</p>
+          )}
+          <small className="tabular-nums">
+            Updated {new Date(episode.updatedAt).toLocaleString("en-US")}
+          </small>
+        </>
+      )}
+    </ConflictSideShell>
   );
 }
 
 function ResourceSideCard({
   sideLabel,
+  selected,
   resource,
 }: {
   sideLabel: string;
+  selected: boolean;
   resource?: Resource;
 }) {
-  if (!resource) {
-    return (
-      <div className="conflict-side conflict-side-empty">
-        <span className="eyebrow">{sideLabel}</span>
-        <p>Not present in this version.</p>
-      </div>
-    );
-  }
   return (
-    <div className="conflict-side">
-      <span className="eyebrow">{sideLabel}</span>
-      <strong>{resource.title}</strong>
-      <p>
-        {humanize(resource.kind)} · Bin: {humanize(getResourceBinCategory(resource))} ·{" "}
-        Scope: {humanize(getResourceFormatScope(resource))}
-      </p>
-      <p className="conflict-snippet">
-        {resource.localRelativePath ||
-          resource.storagePath ||
-          resource.url ||
-          resource.notes ||
-          "Notes only"}
-      </p>
-      <small>Updated {new Date(resource.updatedAt).toLocaleString("en-US")}</small>
-    </div>
+    <ConflictSideShell
+      sideLabel={sideLabel}
+      selected={selected}
+      empty={!resource}
+    >
+      {resource && (
+        <>
+          <strong>{resource.title}</strong>
+          <p>
+            {humanize(resource.kind)} · Bin:{" "}
+            {humanize(getResourceBinCategory(resource))} · Scope:{" "}
+            {humanize(getResourceFormatScope(resource))}
+          </p>
+          <p className="conflict-snippet">
+            {resource.localRelativePath ||
+              resource.storagePath ||
+              resource.url ||
+              resource.notes ||
+              "Notes only"}
+          </p>
+          <small className="tabular-nums">
+            Updated {new Date(resource.updatedAt).toLocaleString("en-US")}
+          </small>
+        </>
+      )}
+    </ConflictSideShell>
   );
 }
 
 function CharacterSideCard({
   sideLabel,
+  selected,
   character,
 }: {
   sideLabel: string;
+  selected: boolean;
   character?: Character;
 }) {
-  if (!character) {
-    return (
-      <div className="conflict-side conflict-side-empty">
-        <span className="eyebrow">{sideLabel}</span>
-        <p>Not present in this version.</p>
-      </div>
-    );
-  }
   return (
-    <div className="conflict-side">
-      <span className="eyebrow">{sideLabel}</span>
-      <strong>{character.name}</strong>
-      <p>
-        {character.role || "No role"} · {character.resourceIds.length} references
-      </p>
-      {character.visualNotes && (
-        <p className="conflict-snippet">{character.visualNotes}</p>
+    <ConflictSideShell
+      sideLabel={sideLabel}
+      selected={selected}
+      empty={!character}
+    >
+      {character && (
+        <>
+          <strong>{character.name}</strong>
+          <p className="tabular-nums">
+            {character.role || "No role"} · {character.resourceIds.length}{" "}
+            references
+          </p>
+          {character.visualNotes && (
+            <p className="conflict-snippet">{character.visualNotes}</p>
+          )}
+        </>
       )}
-    </div>
+    </ConflictSideShell>
   );
 }
 
 function TemplateSideCard({
   sideLabel,
+  selected,
   template,
 }: {
   sideLabel: string;
+  selected: boolean;
   template?: EpisodeTemplate;
 }) {
-  if (!template) {
-    return (
-      <div className="conflict-side conflict-side-empty">
-        <span className="eyebrow">{sideLabel}</span>
-        <p>Not present in this version.</p>
-      </div>
-    );
-  }
   return (
-    <div className="conflict-side">
-      <span className="eyebrow">{sideLabel}</span>
-      <strong>{template.name}</strong>
-      <p>
-        {videoFormatSettings[template.episode.format].label} ·{" "}
-        {template.episode.beats.length} beats
-      </p>
-      {template.description && (
-        <p className="conflict-snippet">{template.description}</p>
+    <ConflictSideShell
+      sideLabel={sideLabel}
+      selected={selected}
+      empty={!template}
+    >
+      {template && (
+        <>
+          <strong>{template.name}</strong>
+          <p className="tabular-nums">
+            {videoFormatSettings[template.episode.format].label} ·{" "}
+            {template.episode.beats.length} beats
+          </p>
+          {template.description && (
+            <p className="conflict-snippet">{template.description}</p>
+          )}
+        </>
       )}
-    </div>
+    </ConflictSideShell>
   );
 }
+
+const CHANNEL_FIELDS = [
+  { key: "name", label: "Channel name" },
+  { key: "tagline", label: "Tagline" },
+  { key: "description", label: "Description" },
+  { key: "audience", label: "Audience" },
+  { key: "tone", label: "Tone" },
+  { key: "youtubeUrl", label: "YouTube URL" },
+  { key: "guidelines", label: "Guidelines" },
+] as const;
 
 export function ConflictMergeDialog({
   conflict,
@@ -354,12 +468,7 @@ export function ConflictMergeDialog({
     setError("");
     const parsed = workspaceSchema.safeParse(target);
     if (!parsed.success) {
-      setError(
-        parsed.error.issues
-          .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-          .slice(0, 4)
-          .join(" "),
-      );
+      setError(formatSchemaIssues(parsed.error.issues, 4));
       return;
     }
     setSubmitting(true);
@@ -385,16 +494,7 @@ export function ConflictMergeDialog({
     setChoices(next);
   };
 
-  const channelFields = [
-    { key: "name", label: "Channel name" },
-    { key: "tagline", label: "Tagline" },
-    { key: "description", label: "Description" },
-    { key: "audience", label: "Audience" },
-    { key: "tone", label: "Tone" },
-    { key: "youtubeUrl", label: "YouTube URL" },
-    { key: "guidelines", label: "Guidelines" },
-  ] as const;
-  const changedChannelFields = channelFields.filter(
+  const changedChannelFields = CHANNEL_FIELDS.filter(
     ({ key }) => conflict.local.channel[key] !== conflict.remote.channel[key],
   );
 
@@ -409,9 +509,9 @@ export function ConflictMergeDialog({
       busy={busy}
     >
       <div className="conflict-banner">
-        <AlertTriangle size={18} />
+        <AlertTriangle size={18} aria-hidden="true" />
         <div>
-          <strong>
+          <strong className="tabular-nums">
             {diff.totalConflicts} conflicting section
             {diff.totalConflicts === 1 ? "" : "s"} detected
           </strong>
@@ -447,14 +547,14 @@ export function ConflictMergeDialog({
               )
             }
           >
-            <Download size={14} /> Backup local JSON
+            <Download size={14} aria-hidden="true" /> Backup local JSON
           </Button>
         </div>
       </div>
 
       {diff.totalConflicts === 0 && (
         <div className="info-callout">
-          <Check size={17} />
+          <Check size={17} aria-hidden="true" />
           <p>
             Your local and cloud documents currently match. Take the cloud
             revision to sync metadata cleanly.
@@ -464,167 +564,176 @@ export function ConflictMergeDialog({
 
       <div className="conflict-sections">
         {diff.channelChanged && (
-          <section className="conflict-item">
-            <div className="conflict-item-head">
-              <div>
-                <span className="eyebrow">CHANNEL PROFILE</span>
-                <h3>{conflict.local.channel.name}</h3>
-              </div>
-              <SideChoiceToggle
-                label="Channel profile choice"
-                value={channelChoice}
-                onChange={setChannelChoice}
-                disabled={busy}
-              />
-            </div>
-            <div className="conflict-grid">
-              <div className="conflict-side">
-                <span className="eyebrow">LOCAL VERSION</span>
+          <ConflictSectionCard
+            eyebrow="CHANNEL PROFILE"
+            title={conflict.local.channel.name}
+            toggleLabel="Channel profile choice"
+            choice={channelChoice}
+            onChoice={(side) => {
+              setError("");
+              setChannelChoice(side);
+            }}
+            busy={busy}
+            localBody={
+              <ConflictSideShell
+                sideLabel="LOCAL VERSION"
+                selected={channelChoice === "local"}
+                empty={false}
+              >
                 {changedChannelFields.map(({ key, label }) => (
                   <p key={key}>
                     <strong>{label}:</strong>{" "}
                     {conflict.local.channel[key] || "—"}
                   </p>
                 ))}
-              </div>
-              <div className="conflict-side">
-                <span className="eyebrow">CLOUD / MCP VERSION</span>
+              </ConflictSideShell>
+            }
+            remoteBody={
+              <ConflictSideShell
+                sideLabel="CLOUD / MCP VERSION"
+                selected={channelChoice === "remote"}
+                empty={false}
+              >
                 {changedChannelFields.map(({ key, label }) => (
                   <p key={key}>
                     <strong>{label}:</strong>{" "}
                     {conflict.remote.channel[key] || "—"}
                   </p>
                 ))}
-              </div>
-            </div>
-          </section>
+              </ConflictSideShell>
+            }
+          />
         )}
 
         {diff.episodes.map((entry) => {
           const changed = episodeChangedFields(entry.local, entry.remote);
+          const choice = getItemChoice("episodes", entry);
           return (
-            <section className="conflict-item" key={entry.id}>
-              <div className="conflict-item-head">
-                <div>
-                  <span className="eyebrow">
-                    EPISODE · {statusBadgeLabel(entry.status)}
-                  </span>
-                  <h3>{entry.label}</h3>
-                  {changed.length > 0 && (
-                    <span className="field-hint">
-                      Changed: {changed.join(", ")}
-                    </span>
-                  )}
-                </div>
-                <SideChoiceToggle
-                  label={`Conflict choice for episode ${entry.label}`}
-                  value={getItemChoice("episodes", entry)}
-                  onChange={(side) => setItemChoice("episodes", entry.id, side)}
-                  disabled={busy}
+            <ConflictSectionCard
+              key={entry.id}
+              eyebrow={`EPISODE · ${statusBadgeLabel(entry.status)}`}
+              title={entry.label}
+              subtitle={
+                changed.length > 0
+                  ? `Changed: ${changed.join(", ")}`
+                  : undefined
+              }
+              toggleLabel={`Conflict choice for episode ${entry.label}`}
+              choice={choice}
+              onChoice={(side) => setItemChoice("episodes", entry.id, side)}
+              busy={busy}
+              localBody={
+                <EpisodeSideCard
+                  sideLabel="LOCAL VERSION"
+                  selected={choice === "local"}
+                  episode={entry.local}
                 />
-              </div>
-              <div className="conflict-grid">
-                <EpisodeSideCard sideLabel="LOCAL VERSION" episode={entry.local} />
+              }
+              remoteBody={
                 <EpisodeSideCard
                   sideLabel="CLOUD / MCP VERSION"
+                  selected={choice === "remote"}
                   episode={entry.remote}
                 />
-              </div>
-            </section>
+              }
+            />
           );
         })}
 
-        {diff.resources.map((entry) => (
-          <section className="conflict-item" key={entry.id}>
-            <div className="conflict-item-head">
-              <div>
-                <span className="eyebrow">
-                  RESOURCE · {statusBadgeLabel(entry.status)}
-                </span>
-                <h3>{entry.label}</h3>
-              </div>
-              <SideChoiceToggle
-                label={`Conflict choice for resource ${entry.label}`}
-                value={getItemChoice("resources", entry)}
-                onChange={(side) => setItemChoice("resources", entry.id, side)}
-                disabled={busy}
-              />
-            </div>
-            <div className="conflict-grid">
-              <ResourceSideCard sideLabel="LOCAL VERSION" resource={entry.local} />
-              <ResourceSideCard
-                sideLabel="CLOUD / MCP VERSION"
-                resource={entry.remote}
-              />
-            </div>
-          </section>
-        ))}
+        {diff.resources.map((entry) => {
+          const choice = getItemChoice("resources", entry);
+          return (
+            <ConflictSectionCard
+              key={entry.id}
+              eyebrow={`RESOURCE · ${statusBadgeLabel(entry.status)}`}
+              title={entry.label}
+              toggleLabel={`Conflict choice for resource ${entry.label}`}
+              choice={choice}
+              onChoice={(side) => setItemChoice("resources", entry.id, side)}
+              busy={busy}
+              localBody={
+                <ResourceSideCard
+                  sideLabel="LOCAL VERSION"
+                  selected={choice === "local"}
+                  resource={entry.local}
+                />
+              }
+              remoteBody={
+                <ResourceSideCard
+                  sideLabel="CLOUD / MCP VERSION"
+                  selected={choice === "remote"}
+                  resource={entry.remote}
+                />
+              }
+            />
+          );
+        })}
 
-        {diff.characters.map((entry) => (
-          <section className="conflict-item" key={entry.id}>
-            <div className="conflict-item-head">
-              <div>
-                <span className="eyebrow">
-                  CHARACTER · {statusBadgeLabel(entry.status)}
-                </span>
-                <h3>{entry.label}</h3>
-              </div>
-              <SideChoiceToggle
-                label={`Conflict choice for character ${entry.label}`}
-                value={getItemChoice("characters", entry)}
-                onChange={(side) => setItemChoice("characters", entry.id, side)}
-                disabled={busy}
-              />
-            </div>
-            <div className="conflict-grid">
-              <CharacterSideCard
-                sideLabel="LOCAL VERSION"
-                character={entry.local}
-              />
-              <CharacterSideCard
-                sideLabel="CLOUD / MCP VERSION"
-                character={entry.remote}
-              />
-            </div>
-          </section>
-        ))}
+        {diff.characters.map((entry) => {
+          const choice = getItemChoice("characters", entry);
+          return (
+            <ConflictSectionCard
+              key={entry.id}
+              eyebrow={`CHARACTER · ${statusBadgeLabel(entry.status)}`}
+              title={entry.label}
+              toggleLabel={`Conflict choice for character ${entry.label}`}
+              choice={choice}
+              onChoice={(side) => setItemChoice("characters", entry.id, side)}
+              busy={busy}
+              localBody={
+                <CharacterSideCard
+                  sideLabel="LOCAL VERSION"
+                  selected={choice === "local"}
+                  character={entry.local}
+                />
+              }
+              remoteBody={
+                <CharacterSideCard
+                  sideLabel="CLOUD / MCP VERSION"
+                  selected={choice === "remote"}
+                  character={entry.remote}
+                />
+              }
+            />
+          );
+        })}
 
-        {diff.templates.map((entry) => (
-          <section className="conflict-item" key={entry.id}>
-            <div className="conflict-item-head">
-              <div>
-                <span className="eyebrow">
-                  TEMPLATE · {statusBadgeLabel(entry.status)}
-                </span>
-                <h3>{entry.label}</h3>
-              </div>
-              <SideChoiceToggle
-                label={`Conflict choice for template ${entry.label}`}
-                value={getItemChoice("templates", entry)}
-                onChange={(side) => setItemChoice("templates", entry.id, side)}
-                disabled={busy}
-              />
-            </div>
-            <div className="conflict-grid">
-              <TemplateSideCard
-                sideLabel="LOCAL VERSION"
-                template={entry.local}
-              />
-              <TemplateSideCard
-                sideLabel="CLOUD / MCP VERSION"
-                template={entry.remote}
-              />
-            </div>
-          </section>
-        ))}
+        {diff.templates.map((entry) => {
+          const choice = getItemChoice("templates", entry);
+          return (
+            <ConflictSectionCard
+              key={entry.id}
+              eyebrow={`TEMPLATE · ${statusBadgeLabel(entry.status)}`}
+              title={entry.label}
+              toggleLabel={`Conflict choice for template ${entry.label}`}
+              choice={choice}
+              onChoice={(side) => setItemChoice("templates", entry.id, side)}
+              busy={busy}
+              localBody={
+                <TemplateSideCard
+                  sideLabel="LOCAL VERSION"
+                  selected={choice === "local"}
+                  template={entry.local}
+                />
+              }
+              remoteBody={
+                <TemplateSideCard
+                  sideLabel="CLOUD / MCP VERSION"
+                  selected={choice === "remote"}
+                  template={entry.remote}
+                />
+              }
+            />
+          );
+        })}
       </div>
 
       {!mergedValidation.success && (
         <ErrorMessage
-          error={`Merged selection has a reference conflict: ${mergedValidation.error.issues
-            .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-            .slice(0, 3)
-            .join(" ")} Adjust the linked resource/character choice above or use Keep all local / Take cloud version.`}
+          error={`Merged selection has a reference conflict: ${formatSchemaIssues(
+            mergedValidation.error.issues,
+            3,
+          )} Adjust the linked resource/character choice above or use Keep all local / Take cloud version.`}
         />
       )}
       {error && <ErrorMessage error={error} />}
@@ -670,7 +779,7 @@ export function ConflictMergeDialog({
             );
           }}
         >
-          <GitMerge size={16} />
+          <GitMerge size={16} aria-hidden="true" />
           {submitting ? "Applying…" : "Apply merged workspace"}
         </Button>
       </div>

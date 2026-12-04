@@ -1,16 +1,27 @@
 "use client";
 
 import { Button, Input, Label, TextArea, TextField } from "@heroui/react";
-import { X, Inbox, LoaderCircle } from "lucide-react";
+import { Inbox, LoaderCircle, X } from "lucide-react";
 import {
   useEffect,
   useId,
   useRef,
-  type ReactNode,
   type InputHTMLAttributes,
+  type ReactNode,
 } from "react";
 
 export { Button };
+
+export type Notify = (message: string, kind?: "success" | "error") => void;
+
+type FieldProps = {
+  label: string;
+  value: string | number;
+  onChange: (value: string) => void;
+  multiline?: boolean;
+  hint?: string;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value">;
+
 export function Field({
   label,
   value,
@@ -18,13 +29,7 @@ export function Field({
   multiline = false,
   hint,
   ...props
-}: {
-  label: string;
-  value: string | number;
-  onChange: (value: string) => void;
-  multiline?: boolean;
-  hint?: string;
-} & Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value">) {
+}: FieldProps) {
   return (
     <TextField className="sf-field">
       <Label>{label}</Label>
@@ -36,6 +41,8 @@ export function Field({
           placeholder={props.placeholder}
           required={props.required}
           maxLength={props.maxLength}
+          disabled={props.disabled}
+          readOnly={props.readOnly}
           rows={4}
         />
       ) : (
@@ -50,6 +57,7 @@ export function Field({
     </TextField>
   );
 }
+
 export function SelectField({
   label,
   value,
@@ -79,6 +87,7 @@ export function SelectField({
     </div>
   );
 }
+
 export function Checkbox({
   label,
   checked,
@@ -99,6 +108,7 @@ export function Checkbox({
     </label>
   );
 }
+
 export function Dialog({
   title,
   description,
@@ -118,7 +128,9 @@ export function Dialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const descriptionId = useId();
   const resolvedSize = size ?? (wide ? "wide" : "default");
+
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
@@ -126,11 +138,20 @@ export function Dialog({
       dialog?.close();
     };
   }, []);
+
+  const sizeClass =
+    resolvedSize === "xl"
+      ? "sf-dialog-xl"
+      : resolvedSize === "wide"
+        ? "sf-dialog-wide"
+        : "";
+
   return (
     <dialog
-      className={`sf-dialog ${resolvedSize === "xl" ? "sf-dialog-xl" : resolvedSize === "wide" ? "sf-dialog-wide" : ""}`}
+      className={`sf-dialog ${sizeClass}`.trim()}
       ref={ref}
       aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
         event.preventDefault();
         if (!busy) onClose();
@@ -139,7 +160,7 @@ export function Dialog({
       <div className="dialog-head">
         <div>
           <h2 id={titleId}>{title}</h2>
-          {description && <p>{description}</p>}
+          {description && <p id={descriptionId}>{description}</p>}
         </div>
         <Button
           isIconOnly
@@ -148,13 +169,14 @@ export function Dialog({
           isDisabled={busy}
           onPress={onClose}
         >
-          <X size={19} />
+          <X size={19} aria-hidden="true" />
         </Button>
       </div>
       {children}
     </dialog>
   );
 }
+
 export function EmptyState({
   title,
   description,
@@ -166,7 +188,7 @@ export function EmptyState({
 }) {
   return (
     <div className="empty-state">
-      <div className="empty-icon">
+      <div className="empty-icon" aria-hidden="true">
         <Inbox size={27} strokeWidth={1.4} />
       </div>
       <h3>{title}</h3>
@@ -175,6 +197,7 @@ export function EmptyState({
     </div>
   );
 }
+
 export function SectionHeading({
   eyebrow,
   title,
@@ -197,8 +220,13 @@ export function SectionHeading({
     </div>
   );
 }
-export const humanize = (value: string) =>
-  value.replaceAll("_", " ").replace(/\b\w/g, (value) => value.toUpperCase());
+
+export function humanize(value: string) {
+  return value
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
 export function formatDuration(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) return "—";
   const rounded = Math.round(seconds * 10) / 10;
@@ -212,10 +240,12 @@ export function formatDuration(seconds: number) {
     ? `${hours}:${String(minutes).padStart(2, "0")}:${tail}`
     : `${minutes}:${tail}`;
 }
+
 export function formatMs(ms: number) {
   if (!Number.isFinite(ms) || ms < 0) return "—";
   return formatDuration(ms / 1000);
 }
+
 export function formatBytes(bytes: number) {
   if (!Number.isFinite(bytes) || bytes < 0) return "—";
   if (bytes < 1024) return `${bytes} B`;
@@ -224,26 +254,29 @@ export function formatBytes(bytes: number) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
+
 export function Status({ value }: { value: string }) {
   return (
     <span className={`status status-${value}`}>
-      <i />
+      <i aria-hidden="true" />
       {humanize(value)}
     </span>
   );
 }
+
 export function Loading({
   label = "Opening your studio…",
 }: {
   label?: string;
 }) {
   return (
-    <div className="loading-state">
-      <LoaderCircle className="spin" size={28} />
+    <div className="loading-state" role="status" aria-live="polite">
+      <LoaderCircle className="spin" size={28} aria-hidden="true" />
       <p>{label}</p>
     </div>
   );
 }
+
 export function ErrorMessage({ error }: { error: string }) {
   return (
     <p className="form-error" role="alert">
@@ -251,12 +284,13 @@ export function ErrorMessage({ error }: { error: string }) {
     </p>
   );
 }
-export type Notify = (message: string, kind?: "success" | "error") => void;
+
 export function errorText(error: unknown) {
   return error instanceof Error
     ? error.message
     : "Something went wrong. Please try again.";
 }
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -265,12 +299,14 @@ function downloadBlob(blob: Blob, filename: string) {
   link.click();
   URL.revokeObjectURL(url);
 }
+
 export function downloadJson(value: unknown, filename: string) {
   downloadBlob(
     new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }),
     filename,
   );
 }
+
 export function downloadText(
   content: string,
   filename: string,
@@ -278,13 +314,14 @@ export function downloadText(
 ) {
   downloadBlob(new Blob([content], { type: mimeType }), filename);
 }
+
 export async function copyText(value: string, notify: Notify) {
   try {
     await navigator.clipboard.writeText(value);
     notify("Copied to clipboard.");
   } catch {
     notify(
-      "Clipboard access is unavailable. Select and copy the text from the brief preview.",
+      "Clipboard access is unavailable. Select and copy the text manually.",
       "error",
     );
   }

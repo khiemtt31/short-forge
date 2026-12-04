@@ -9,8 +9,6 @@ import {
   Check,
   ChevronRight,
   Clapperboard,
-  Command,
-  FlaskConical,
   FolderOpen,
   GitMerge,
   Layers,
@@ -23,7 +21,6 @@ import {
   RefreshCw,
   Server,
   Settings2,
-  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -33,6 +30,7 @@ import {
   useState,
   type MouseEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import Link from "next/link";
 import {
@@ -48,6 +46,11 @@ import {
   type Episode,
   type VideoFormat,
 } from "@/lib/domain";
+import { ConflictMergeDialog } from "./conflict-dialog";
+import { EditHub } from "./edit-hub";
+import { EpisodeEditor, Ideas } from "./episodes";
+import { Characters, Resources, Templates } from "./library";
+import { Production, Settings } from "./production-settings";
 import {
   Button,
   Dialog,
@@ -62,11 +65,6 @@ import {
   formatDuration,
   type Notify,
 } from "./ui";
-import { ConflictMergeDialog } from "./conflict-dialog";
-import { EditHub } from "./edit-hub";
-import { EpisodeEditor, Ideas } from "./episodes";
-import { Characters, Resources, Templates } from "./library";
-import { Production, Settings } from "./production-settings";
 
 type View =
   | "overview"
@@ -77,7 +75,8 @@ type View =
   | "production"
   | "templates"
   | "settings";
-const validViews = new Set<View>([
+
+const VALID_VIEWS = new Set<View>([
   "overview",
   "ideas",
   "edit-hub",
@@ -87,14 +86,16 @@ const validViews = new Set<View>([
   "templates",
   "settings",
 ]);
-const syncLabels: Record<SyncStatus, string> = {
+
+const SYNC_LABELS: Record<SyncStatus, string> = {
   synced: "Synced",
   local_ahead: "Local ahead",
   remote_ahead: "Remote ahead",
   conflict: "Conflict",
   offline: "Offline",
 };
-const navigation: {
+
+const NAVIGATION: {
   id: View;
   label: string;
   icon: typeof LayoutDashboard;
@@ -136,7 +137,12 @@ const navigation: {
     icon: Clapperboard,
     group: "CREATE",
   },
-  { id: "templates", label: "Templates", icon: BookOpen, group: "CREATE" },
+  {
+    id: "templates",
+    label: "Templates",
+    icon: BookOpen,
+    group: "CREATE",
+  },
   {
     id: "settings",
     label: "Channel & settings",
@@ -161,7 +167,7 @@ function parseUrlRoute(episodes: Episode[]): {
     return { view: "ideas", selectedId: episodeParam };
   }
   const viewParam = params.get("view");
-  if (viewParam && validViews.has(viewParam as View)) {
+  if (viewParam && VALID_VIEWS.has(viewParam as View)) {
     return { view: viewParam as View, selectedId: null };
   }
   return { view: "overview", selectedId: null };
@@ -185,11 +191,21 @@ function StudioApp() {
   const [syncingNow, setSyncingNow] = useState(false);
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
+  const episodesRef = useRef(studio.workspace.episodes);
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const [newEpisode, setNewEpisode] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [toast, setToast] = useState<{
+    message: string;
+    kind: "success" | "error";
+  } | null>(null);
+
   const changeDirty = (value: boolean) => {
     dirtyRef.current = value;
     setDirty(value);
   };
-  const episodesRef = useRef(studio.workspace.episodes);
+
   useEffect(() => {
     episodesRef.current = studio.workspace.episodes;
   }, [studio.workspace.episodes]);
@@ -262,28 +278,36 @@ function StudioApp() {
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, [activeSelectedId, studio.isLoading, studio.user, view]);
-  const [mobileMenu, setMobileMenu] = useState(false);
-  const sidebarRef = useRef<HTMLElement>(null);
+
   useEffect(() => {
     if (!mobileMenu) return;
     let active = true;
     const previous = document.activeElement as HTMLElement | null;
     const surface = document.querySelector<HTMLElement>(".sf-workspace");
     if (surface) surface.inert = true;
+
     const focusable = () =>
       Array.from(
         sidebarRef.current?.querySelectorAll<HTMLElement>(
           'button:not(:disabled),a[href],[tabindex="0"]',
         ) ?? [],
-      ).filter((item) => item.getClientRects().length > 0);
+      ).filter(
+        (item) =>
+          item.getClientRects().length > 0 &&
+          window.getComputedStyle(item).visibility !== "hidden",
+      );
+
     const focusDrawer = () => {
       if (!active || !sidebarRef.current) return;
       if (sidebarRef.current.contains(document.activeElement)) return;
       focusable()[0]?.focus();
     };
+
     focusDrawer();
     const frameId = window.requestAnimationFrame(focusDrawer);
     const timerId = window.setTimeout(focusDrawer, 40);
+    const lateTimerId = window.setTimeout(focusDrawer, 120);
+
     const keydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -301,79 +325,117 @@ function StudioApp() {
         first?.focus();
       }
     };
+
     const breakpoint = window.matchMedia("(max-width:760px)");
     const resize = () => {
       if (!breakpoint.matches) setMobileMenu(false);
     };
+
     document.addEventListener("keydown", keydown);
     breakpoint.addEventListener("change", resize);
+
     return () => {
       active = false;
       window.cancelAnimationFrame(frameId);
       window.clearTimeout(timerId);
+      window.clearTimeout(lateTimerId);
       if (surface) surface.inert = false;
       document.removeEventListener("keydown", keydown);
       breakpoint.removeEventListener("change", resize);
       const restoreTarget =
         previous && previous !== document.body
           ? previous
-          : surface?.querySelector<HTMLElement>('[aria-label="Open navigation"]');
+          : surface?.querySelector<HTMLElement>(
+              '[aria-label="Open navigation"]',
+            );
       restoreTarget?.focus();
     };
   }, [mobileMenu]);
-  const [newEpisode, setNewEpisode] = useState(false);
-  const [showNotifications, setShowNotifications] = useState(false);
-  const [toast, setToast] = useState<{
-    message: string;
-    kind: "success" | "error";
-  } | null>(null);
+
   const notify: Notify = (message, kind = "success") => {
     setToast({ message, kind });
   };
-  const navigate = (next: View) => {
+
+  const canLeaveView = (savingMessage: string, confirmMessage: string) => {
     if (studio.isSaving) {
-      notify(
+      notify(savingMessage, "error");
+      return false;
+    }
+    if (dirtyRef.current && !window.confirm(confirmMessage)) {
+      return false;
+    }
+    changeDirty(false);
+    return true;
+  };
+
+  const navigate = (next: View) => {
+    if (
+      !canLeaveView(
         "Wait for the current save to finish before leaving this view.",
-        "error",
-      );
+        "You have unsaved changes. Leave without saving?",
+      )
+    ) {
       return;
     }
-    if (
-      dirtyRef.current &&
-      !window.confirm("You have unsaved changes. Leave without saving?")
-    )
-      return;
-    changeDirty(false);
     setSelectedId(null);
     setView(next);
     setMobileMenu(false);
   };
+
   const openEpisode = (episode: Episode) => {
-    if (studio.isSaving) {
-      notify(
+    if (
+      !canLeaveView(
         "Wait for the current save to finish before opening another video.",
-        "error",
-      );
+        "Leave your unsaved changes?",
+      )
+    ) {
       return;
     }
-    if (dirtyRef.current && !window.confirm("Leave your unsaved changes?")) return;
-    changeDirty(false);
     setSelectedId(episode.id);
     setView("ideas");
   };
+
+  const handleSignOut = () => {
+    if (
+      dirty &&
+      !window.confirm("Leave your unsaved changes and sign out?")
+    ) {
+      return;
+    }
+    void studio
+      .signOut()
+      .then(() => {
+        changeDirty(false);
+        setView("overview");
+        setSelectedId(null);
+        setHydratedForUser(null);
+        setDismissedConflict(null);
+        if (typeof window !== "undefined") {
+          window.history.replaceState(null, "", window.location.pathname);
+        }
+      })
+      .catch((error) => notify(errorText(error), "error"));
+  };
+
   const unread = studio.notifications.filter((item) => !item.read).length;
   const selected = studio.workspace.episodes.find(
     (episode) => episode.id === selectedId,
   );
   const busy = studio.isSaving;
-  if (studio.isLoading)
+  const hasActiveRuns = studio.runs.some((run) =>
+    ["queued", "in_progress"].includes(run.status),
+  );
+
+  if (studio.isLoading) {
     return (
       <div className="studio-loading">
         <Brand />
         <Loading />
       </div>
     );
-  if (studio.mode === "cloud" && !studio.user)
+  }
+
+  if (studio.mode === "cloud" && !studio.user) {
     return (
       <Welcome
         configured={studio.configured}
@@ -381,6 +443,7 @@ function StudioApp() {
         signIn={studio.signIn}
       />
     );
+  }
 
   return (
     <MotionConfig reducedMotion="user">
@@ -388,232 +451,74 @@ function StudioApp() {
         <a className="skip-link" href="#main-content">
           Skip to content
         </a>
+
         {mobileMenu && (
           <button
+            type="button"
             className="mobile-overlay"
             aria-label="Close navigation"
             onClick={() => setMobileMenu(false)}
           />
         )}
-        <aside
-          ref={sidebarRef}
-          id="studio-navigation"
-          className={`sf-sidebar ${mobileMenu ? "is-open" : ""}`}
-          aria-label="Main navigation"
-        >
-          <div className="sidebar-brand">
-            <Brand
-              onNavigate={(event) => {
-                event.preventDefault();
-                navigate("overview");
-              }}
-            />
-            <Button
-              className="mobile-only"
-              isIconOnly
-              variant="ghost"
-              aria-label="Close navigation"
-              onPress={() => setMobileMenu(false)}
-            >
-              <X size={19} />
-            </Button>
-          </div>
-          <div className="channel-switch">
-            <div className="channel-avatar">
-              op
-              <span />
-            </div>
-            <div>
-              <strong>{studio.workspace.channel.name}</strong>
-              <span>Your creative workspace</span>
-            </div>
-            <ChevronRight size={15} />
-          </div>
-          <nav>
-            {navigation.map((item, index) => (
-              <div key={item.id}>
-                {(index === 0 ||
-                  item.group !== navigation[index - 1].group) && (
-                  <span className="nav-group">{item.group}</span>
-                )}
-                <button
-                  className={`nav-item ${view === item.id ? "active" : ""}`}
-                  onClick={() => navigate(item.id)}
-                  aria-current={view === item.id ? "page" : undefined}
-                >
-                  <item.icon size={18} strokeWidth={1.65} />
-                  <span>{item.label}</span>
-                  {item.id === "production" &&
-                    studio.runs.some((run) =>
-                      ["queued", "in_progress"].includes(run.status),
-                    ) && <i className="live-dot" />}
-                </button>
-              </div>
-            ))}
-          </nav>
-          <div className="sidebar-bottom">
-            <div className="studio-note">
-              <Sparkles size={18} />
-              <strong>
-                A little chaos.
-                <br />A great story.
-              </strong>
-              <p>Your next good idea belongs here.</p>
-            </div>
-            <div className="account">
-              <div className="account-avatar">
-                {studio.user?.email.slice(0, 1).toUpperCase() || "Y"}
-              </div>
-              <div>
-                <strong>Your personal studio</strong>
-                <span>{studio.user?.email}</span>
-              </div>
-              {studio.user && (
-                <Button
-                  isIconOnly
-                  variant="ghost"
-                  aria-label="Sign out"
-                  isDisabled={busy}
-                  onPress={() => {
-                    if (
-                      dirty &&
-                      !window.confirm(
-                        "Leave your unsaved changes and sign out?",
-                      )
-                    )
-                      return;
-                    void studio
-                      .signOut()
-                      .then(() => {
-                        changeDirty(false);
-                        setView("overview");
-                        setSelectedId(null);
-                        setHydratedForUser(null);
-                        setDismissedConflict(null);
-                        if (typeof window !== "undefined") {
-                          window.history.replaceState(
-                            null,
-                            "",
-                            window.location.pathname,
-                          );
-                        }
-                      })
-                      .catch((error) => notify(errorText(error), "error"));
-                  }}
-                >
-                  <LogOut size={16} />
-                </Button>
-              )}
-            </div>
-          </div>
-        </aside>
+
+        <StudioSidebar
+          sidebarRef={sidebarRef}
+          mobileMenu={mobileMenu}
+          view={view}
+          channelName={studio.workspace.channel.name}
+          userEmail={studio.user?.email}
+          hasActiveRuns={hasActiveRuns}
+          busy={busy}
+          onCloseMobile={() => setMobileMenu(false)}
+          onNavigate={navigate}
+          onSignOut={handleSignOut}
+        />
+
         <div className="sf-workspace">
-          <header className="sf-topbar">
-            <div className="breadcrumb">
-              <Button
-                className="mobile-only"
-                isIconOnly
-                variant="ghost"
-                aria-label="Open navigation"
-                aria-expanded={mobileMenu}
-                aria-controls="studio-navigation"
-                onPress={() => setMobileMenu(true)}
-              >
-                <Menu size={20} />
-              </Button>
-              <span>Workspace</span>
-              <ChevronRight size={13} />
-              <strong>
-                {selected
-                  ? "Episode studio"
-                  : navigation.find((item) => item.id === view)?.label}
-              </strong>
-            </div>
-            <div className="topbar-actions">
-              {studio.conflict || studio.syncStatus === "conflict" ? (
-                <button
-                  type="button"
-                  className="sync-pill sync-conflict"
-                  onClick={() => setDismissedConflict(null)}
-                >
-                  <i />
-                  {syncLabels[studio.syncStatus]}
-                </button>
-              ) : (
-                <span className={`sync-pill sync-${studio.syncStatus}`}>
-                  <i />
-                  {syncLabels[studio.syncStatus]}
-                </span>
-              )}
-              {studio.daemon.connected && (
-                <span className="sync-pill daemon-pill">
-                  <Server size={12} />
-                  Daemon ready
-                </span>
-              )}
-              <span className={`save-indicator ${busy ? "saving" : ""}`}>
-                <i />
-                {busy ? "Saving…" : "Saved to your private workspace"}
-              </span>
-              <Button
-                variant="secondary"
-                size="sm"
-                isDisabled={busy || syncingNow}
-                onPress={() => {
-                  if (dirty) {
-                    notify(
-                      "Save your unsaved changes before syncing.",
-                      "error",
-                    );
-                    return;
-                  }
-                  setSyncingNow(true);
-                  void studio
-                    .syncNow()
-                    .then(() => notify("Workspace synced."))
-                    .catch((error) => notify(errorText(error), "error"))
-                    .finally(() => setSyncingNow(false));
-                }}
-              >
-                <RefreshCw size={14} />
-                {syncingNow ? "Syncing…" : "Sync now"}
-              </Button>
-              <Button
-                variant="ghost"
-                isIconOnly
-                aria-label="Refresh workspace"
-                isDisabled={busy}
-                onPress={() => {
-                  if (dirty) {
-                    notify(
-                      "Save your episode changes before refreshing.",
-                      "error",
-                    );
-                    return;
-                  }
-                  void studio
-                    .refresh()
-                    .catch((error) => notify(errorText(error), "error"));
-                }}
-              >
-                <RefreshCw size={17} />
-              </Button>
-              <Button
-                variant="ghost"
-                isIconOnly
-                aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
-                onPress={() => setShowNotifications(true)}
-              >
-                <Bell size={18} />
-                {unread > 0 && <span className="notification-dot" />}
-              </Button>
-            </div>
-          </header>
+          <StudioTopbar
+            mobileMenu={mobileMenu}
+            view={view}
+            selectedEpisode={selected}
+            syncStatus={studio.syncStatus}
+            hasConflict={Boolean(studio.conflict)}
+            daemonConnected={studio.daemon.connected}
+            busy={busy}
+            syncingNow={syncingNow}
+            unread={unread}
+            onOpenMobileMenu={() => setMobileMenu(true)}
+            onOpenConflict={() => setDismissedConflict(null)}
+            onSyncNow={() => {
+              if (dirty) {
+                notify("Save your unsaved changes before syncing.", "error");
+                return;
+              }
+              setSyncingNow(true);
+              void studio
+                .syncNow()
+                .then(() => notify("Workspace synced."))
+                .catch((error) => notify(errorText(error), "error"))
+                .finally(() => setSyncingNow(false));
+            }}
+            onRefresh={() => {
+              if (dirty) {
+                notify(
+                  "Save your episode changes before refreshing.",
+                  "error",
+                );
+                return;
+              }
+              void studio
+                .refresh()
+                .catch((error) => notify(errorText(error), "error"));
+            }}
+            onOpenNotifications={() => setShowNotifications(true)}
+          />
+
           {studio.conflict && !conflictOpen && (
             <div className="conflict-topbar-banner" role="alert">
-              <span>
-                <GitMerge size={15} /> Sync conflict between local edits and
-                cloud revision {studio.conflict.remoteRevision}.
+              <span className="tabular-nums">
+                <GitMerge size={15} aria-hidden="true" /> Sync conflict between
+                local edits and cloud revision {studio.conflict.remoteRevision}.
               </span>
               <Button
                 variant="secondary"
@@ -624,6 +529,7 @@ function StudioApp() {
               </Button>
             </div>
           )}
+
           {studio.error && (
             <div className="global-error" role="alert">
               <span>{studio.error}</span>
@@ -633,10 +539,11 @@ function StudioApp() {
                 aria-label="Dismiss error"
                 onPress={studio.clearError}
               >
-                <X size={16} />
+                <X size={16} aria-hidden="true" />
               </Button>
             </div>
           )}
+
           <main id="main-content" className="sf-main" tabIndex={-1}>
             <AnimatePresence mode="wait">
               <motion.div
@@ -697,14 +604,14 @@ function StudioApp() {
                 )}
               </motion.div>
             </AnimatePresence>
+
             <footer className="studio-footer">
-              <span>
-                Videlity <i /> Built for the spark, and everything after.
-              </span>
-              <span>Oops Protocol studio · English only</span>
+              <span>Videlity</span>
+              <span>Oops Protocol · English workspace</span>
             </footer>
           </main>
         </div>
+
         {newEpisode && (
           <NewEpisodeDialog
             onClose={() => setNewEpisode(false)}
@@ -716,6 +623,7 @@ function StudioApp() {
             notify={notify}
           />
         )}
+
         {studio.conflict && conflictOpen && (
           <ConflictMergeDialog
             conflict={studio.conflict}
@@ -723,69 +631,22 @@ function StudioApp() {
             notify={notify}
           />
         )}
+
         {showNotifications && (
-          <Dialog
-            title="Your notifications"
-            description="Updates from production runs and your ChatGPT companion."
+          <NotificationsDialog
+            notifications={studio.notifications}
+            episodes={studio.workspace.episodes}
+            unread={unread}
             onClose={() => setShowNotifications(false)}
-          >
-            <div className="notification-list">
-              {!studio.notifications.length ? (
-                <EmptyState
-                  title="All quiet in the studio"
-                  description="When your companion reports a result, you’ll see it here."
-                />
-              ) : (
-                studio.notifications.map((item) => (
-                  <button
-                    className={`notification-item ${item.read ? "" : "unread"}`}
-                    key={item.id}
-                    onClick={() => {
-                      void studio
-                        .markNotificationsRead([item.id])
-                        .catch((error) => notify(errorText(error), "error"));
-                      const episode = studio.workspace.episodes.find(
-                        (episode) => episode.id === item.episodeId,
-                      );
-                      setShowNotifications(false);
-                      if (episode) openEpisode(episode);
-                    }}
-                  >
-                    <div className="notification-icon">
-                      <Radio size={18} />
-                    </div>
-                    <div>
-                      <strong>{item.title}</strong>
-                      <p>{item.message}</p>
-                      <small>
-                        {new Date(item.createdAt).toLocaleString("en-US")}
-                      </small>
-                    </div>
-                    {!item.read && <i className="live-dot" />}
-                  </button>
-                ))
-              )}
-            </div>
-            {unread > 0 && (
-              <div className="dialog-actions">
-                <Button
-                  variant="secondary"
-                  onPress={() => {
-                    void studio
-                      .markNotificationsRead(
-                        studio.notifications
-                          .filter((item) => !item.read)
-                          .map((item) => item.id),
-                      )
-                      .catch((error) => notify(errorText(error), "error"));
-                  }}
-                >
-                  Mark all as read
-                </Button>
-              </div>
-            )}
-          </Dialog>
+            onOpenEpisode={openEpisode}
+            onMarkRead={(ids) => {
+              void studio
+                .markNotificationsRead(ids)
+                .catch((error) => notify(errorText(error), "error"));
+            }}
+          />
         )}
+
         <AnimatePresence>
           {toast && (
             <motion.div
@@ -795,7 +656,7 @@ function StudioApp() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 10 }}
             >
-              <span className="toast-icon">
+              <span className="toast-icon" aria-hidden="true">
                 {toast.kind === "success" ? (
                   <Check size={17} />
                 ) : (
@@ -809,13 +670,232 @@ function StudioApp() {
                 aria-label="Dismiss notification"
                 onPress={() => setToast(null)}
               >
-                <X size={15} />
+                <X size={15} aria-hidden="true" />
               </Button>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
     </MotionConfig>
+  );
+}
+
+function StudioSidebar({
+  sidebarRef,
+  mobileMenu,
+  view,
+  channelName,
+  userEmail,
+  hasActiveRuns,
+  busy,
+  onCloseMobile,
+  onNavigate,
+  onSignOut,
+}: {
+  sidebarRef: RefObject<HTMLElement | null>;
+  mobileMenu: boolean;
+  view: View;
+  channelName: string;
+  userEmail?: string;
+  hasActiveRuns: boolean;
+  busy: boolean;
+  onCloseMobile: () => void;
+  onNavigate: (next: View) => void;
+  onSignOut: () => void;
+}) {
+  return (
+    <aside
+      ref={sidebarRef}
+      id="studio-navigation"
+      className={`sf-sidebar ${mobileMenu ? "is-open" : ""}`}
+      aria-label="Main navigation"
+    >
+      <div className="sidebar-brand">
+        <Brand
+          onNavigate={(event) => {
+            event.preventDefault();
+            onNavigate("overview");
+          }}
+        />
+        <Button
+          className="mobile-only"
+          isIconOnly
+          variant="ghost"
+          aria-label="Close navigation"
+          onPress={onCloseMobile}
+        >
+          <X size={19} aria-hidden="true" />
+        </Button>
+      </div>
+
+      <div className="channel-switch">
+        <div className="channel-avatar" aria-hidden="true">
+          op
+          <span />
+        </div>
+        <div>
+          <strong>{channelName}</strong>
+          <span>Private studio</span>
+        </div>
+      </div>
+
+      <nav>
+        {NAVIGATION.map((item, index) => (
+          <div key={item.id}>
+            {(index === 0 || item.group !== NAVIGATION[index - 1].group) && (
+              <span className="nav-group">{item.group}</span>
+            )}
+            <button
+              type="button"
+              className={`nav-item ${view === item.id ? "active" : ""}`}
+              onClick={() => onNavigate(item.id)}
+              aria-current={view === item.id ? "page" : undefined}
+            >
+              <item.icon size={18} strokeWidth={1.65} aria-hidden="true" />
+              <span>{item.label}</span>
+              {item.id === "production" && hasActiveRuns && (
+                <i className="live-dot" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        ))}
+      </nav>
+
+      <div className="sidebar-bottom">
+        <div className="account">
+          <div className="account-avatar" aria-hidden="true">
+            {userEmail?.slice(0, 1).toUpperCase() || "Y"}
+          </div>
+          <div>
+            <strong>Personal studio</strong>
+            <span>{userEmail}</span>
+          </div>
+          {userEmail && (
+            <Button
+              isIconOnly
+              variant="ghost"
+              aria-label="Sign out"
+              isDisabled={busy}
+              onPress={onSignOut}
+            >
+              <LogOut size={16} aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function StudioTopbar({
+  mobileMenu,
+  view,
+  selectedEpisode,
+  syncStatus,
+  hasConflict,
+  daemonConnected,
+  busy,
+  syncingNow,
+  unread,
+  onOpenMobileMenu,
+  onOpenConflict,
+  onSyncNow,
+  onRefresh,
+  onOpenNotifications,
+}: {
+  mobileMenu: boolean;
+  view: View;
+  selectedEpisode?: Episode;
+  syncStatus: SyncStatus;
+  hasConflict: boolean;
+  daemonConnected: boolean;
+  busy: boolean;
+  syncingNow: boolean;
+  unread: number;
+  onOpenMobileMenu: () => void;
+  onOpenConflict: () => void;
+  onSyncNow: () => void;
+  onRefresh: () => void;
+  onOpenNotifications: () => void;
+}) {
+  return (
+    <header className="sf-topbar">
+      <div className="breadcrumb">
+        <Button
+          className="mobile-only"
+          isIconOnly
+          variant="ghost"
+          aria-label="Open navigation"
+          aria-expanded={mobileMenu}
+          aria-controls="studio-navigation"
+          onPress={onOpenMobileMenu}
+        >
+          <Menu size={20} aria-hidden="true" />
+        </Button>
+        <span>Workspace</span>
+        <ChevronRight size={13} aria-hidden="true" />
+        <strong>
+          {selectedEpisode
+            ? "Episode studio"
+            : NAVIGATION.find((item) => item.id === view)?.label}
+        </strong>
+      </div>
+
+      <div className="topbar-actions">
+        {hasConflict || syncStatus === "conflict" ? (
+          <button
+            type="button"
+            className="sync-pill sync-conflict"
+            onClick={onOpenConflict}
+          >
+            <i aria-hidden="true" />
+            {SYNC_LABELS[syncStatus]}
+          </button>
+        ) : (
+          <span className={`sync-pill sync-${syncStatus}`}>
+            <i aria-hidden="true" />
+            {SYNC_LABELS[syncStatus]}
+          </span>
+        )}
+        {daemonConnected && (
+          <span className="sync-pill daemon-pill">
+            <Server size={12} aria-hidden="true" />
+            Daemon ready
+          </span>
+        )}
+        <span className={`save-indicator ${busy ? "saving" : ""}`}>
+          <i aria-hidden="true" />
+          {busy ? "Saving…" : "Saved"}
+        </span>
+        <Button
+          variant="secondary"
+          size="sm"
+          isDisabled={busy || syncingNow}
+          onPress={onSyncNow}
+        >
+          <RefreshCw size={14} aria-hidden="true" />
+          {syncingNow ? "Syncing…" : "Sync now"}
+        </Button>
+        <Button
+          variant="ghost"
+          isIconOnly
+          aria-label="Refresh workspace"
+          isDisabled={busy}
+          onPress={onRefresh}
+        >
+          <RefreshCw size={17} aria-hidden="true" />
+        </Button>
+        <Button
+          variant="ghost"
+          isIconOnly
+          aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
+          onPress={onOpenNotifications}
+        >
+          <Bell size={18} aria-hidden="true" />
+          {unread > 0 && <span className="notification-dot" />}
+        </Button>
+      </div>
+    </header>
   );
 }
 
@@ -846,7 +926,6 @@ function Brand({
       </span>
       <span>
         vid<span className="brand-light">elity</span>
-        <sup>✳</sup>
       </span>
     </Link>
   );
@@ -873,46 +952,48 @@ function Welcome({
         ? "Google sign-in could not be completed. Please try again."
         : "";
   });
+
   return (
     <div className="welcome-page">
-      <div className="welcome-nav">
+      <header className="welcome-nav">
         <Brand />
-        <span className="eyebrow">PRIVATE YOUTUBE WORKSPACE</span>
-      </div>
+        <span className="muted">Private YouTube workspace</span>
+      </header>
+
       <main className="welcome-main">
-        <div className="welcome-copy">
-          <span className="pill">
-            <i /> APPROVED ACCOUNT REQUIRED
-          </span>
-          <h1>
+        <section className="welcome-card" aria-labelledby="welcome-heading">
+          <h1 id="welcome-heading">
             Store the work.
             <br />
             <em>Make the video.</em>
           </h1>
           <p>
-            Sign in with an approved Google account. Save your channel rules,
-            characters, references, facts, scripts, storyboards, prompts, and
-            production results in one private Supabase workspace.
+            Sign in with an approved Google account to manage Oops Protocol
+            scripts, assets, storyboards, and production runs in one private
+            Supabase workspace.
           </p>
+
           <div className="welcome-actions">
             <Button
               size="lg"
               className="accent-button"
+              fullWidth
               isDisabled={!configured || busy}
               onPress={() => {
                 setBusy(true);
                 void signIn()
-                  .catch((error) => setError(errorText(error)))
+                  .catch((cause) => setError(errorText(cause)))
                   .finally(() => setBusy(false));
               }}
             >
               {busy ? "Opening sign-in…" : "Sign in with Google"}
-              <ArrowRight size={17} />
+              <ArrowRight size={17} aria-hidden="true" />
             </Button>
           </div>
+
           {!configured && (
             <div className="setup-callout">
-              <Settings2 size={18} />
+              <Settings2 size={18} aria-hidden="true" />
               <div>
                 <strong>Supabase setup is required.</strong>
                 <p>
@@ -922,54 +1003,20 @@ function Welcome({
               </div>
             </div>
           )}
+
           {(error || localError) && (
             <ErrorMessage error={localError || error || ""} />
           )}
-          <div className="welcome-footnote">
-            <Check size={14} /> Approved Google account · Private Supabase
-            workspace · Your ChatGPT Plus session
-          </div>
-        </div>
-        <div className="welcome-art" aria-hidden="true">
-          <div className="orbital orbital-one" />
-          <div className="orbital orbital-two" />
-          <div className="art-spark">✳</div>
-          <div className="art-card">
-            <span>YOUTUBE VIDEO WORKSPACE</span>
-            <h2>
-              Channel rules
-              <br />
-              <em>and video plans.</em>
-            </h2>
-            <div className="art-wave">
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-            </div>
-            <div className="art-card-foot">
-              <span>SUPABASE</span>
-              <span>SHORTS + LONG-FORM ↗</span>
-            </div>
-          </div>
-          <div className="floating-label label-one">
-            <Lightbulb size={16} /> Channel rules
-          </div>
-          <div className="floating-label label-two">
-            <Clapperboard size={16} /> Production brief
-          </div>
-        </div>
+
+          <p className="welcome-footnote">
+            <Check size={14} aria-hidden="true" /> Approved Google account ·
+            Private Supabase workspace · Your ChatGPT Plus session
+          </p>
+        </section>
       </main>
+
       <footer className="welcome-footer">
-        Google account → private Supabase workspace → YouTube production brief
+        Oops Protocol · English workspace
       </footer>
     </div>
   );
@@ -997,100 +1044,68 @@ function Overview({
   const publishedShorts = workspace.episodes.filter(
     (episode) => episode.status === "published" && episode.format === "short",
   ).length;
+  const draftingCount = workspace.episodes.filter((episode) =>
+    ["idea", "scripting"].includes(episode.status),
+  ).length;
+
   return (
     <>
       <div className="page-heading">
         <div>
-          <span className="eyebrow">YOUR YOUTUBE WORKSPACE</span>
           <h1>
             Plan the next <em>video.</em>
-            <span className="heading-star">✳</span>
           </h1>
-          <p>Keep the channel, story, assets, and production handoff together.</p>
+          <p>
+            Keep the channel, story, assets, and production handoff together.
+          </p>
         </div>
         <Button className="accent-button" onPress={onNew}>
-          <Plus size={17} /> New idea
+          <Plus size={17} aria-hidden="true" /> New idea
         </Button>
       </div>
-      <section className="overview-hero">
-        <div className="hero-text">
-          <span className="pill">
-            <i /> THE OOPS PROTOCOL
-          </span>
-          <h2>
-            Shorts.
-            <br />
-            <span>Long-form videos.</span>
-          </h2>
-          <p>
-            Start with an idea, add the required detail, and save the brief
-            before you hand it to ChatGPT.
-          </p>
-          <button className="hero-link" onClick={() => onView("ideas")}>
-            Open ideas{" "}
-            <span>
-              <ArrowRight size={18} />
-            </span>
-          </button>
-        </div>
-        <div className="hero-art" aria-hidden="true">
-          <span className="hero-art-word">
-            what
-            <br />
-            <em>if?</em>
-          </span>
-          <div className="hero-orbit" />
-          <div className="hero-sticker">
-            <span>GOOD QUESTION.</span>
-            <strong>BAD IDEA?</strong>
-            <i>Let’s find out.</i>
-          </div>
-          <span className="hero-star">✳</span>
-          <span className="hero-coordinate">SHORT STORIES. BIGGER WORLDS.</span>
-        </div>
-      </section>
+
       <div className="stats-grid">
         <Stat
-          label="Ideas in the making"
-          value={
-            workspace.episodes.filter((episode) =>
-              ["idea", "scripting"].includes(episode.status),
-            ).length
-          }
-          icon={<Lightbulb size={18} />}
-          hint="The beginning of something"
+          label="Ideas & scripts"
+          value={draftingCount}
+          icon={<Lightbulb size={18} aria-hidden="true" />}
+          hint="Active drafts"
           color="orange"
         />
         <Stat
           label="In production"
           value={active.length}
-          icon={<Clapperboard size={18} />}
-          hint="Moving from words to frames"
+          icon={<Clapperboard size={18} aria-hidden="true" />}
+          hint="Queued or running"
           color="mint"
         />
         <Stat
-          label="Resources collected"
+          label="Resources"
           value={workspace.resources.length}
-          icon={<FolderOpen size={18} />}
-          hint="Your creative building blocks"
+          icon={<FolderOpen size={18} aria-hidden="true" />}
+          hint="Media & references"
           color="purple"
         />
         <Stat
-          label="Videos published"
+          label="Published"
           value={published}
-          icon={<ArrowDownToLine size={18} />}
+          icon={<ArrowDownToLine size={18} aria-hidden="true" />}
           hint={`${publishedShorts} Shorts · ${published - publishedShorts} long-form`}
           color="pink"
         />
       </div>
+
       <div className="overview-columns">
         <section>
           <SectionHeading
-            eyebrow="KEEP THE MOMENTUM"
             title="On your workbench"
             action={
-              <button className="text-link" onClick={() => onView("ideas")}>
-                All episodes <ArrowRight size={14} />
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => onView("ideas")}
+              >
+                All episodes <ArrowRight size={14} aria-hidden="true" />
               </button>
             }
           />
@@ -1098,104 +1113,107 @@ function Overview({
             <div className="workbench-list">
               {recent.map((episode, index) => (
                 <button
+                  type="button"
                   className="workbench-row"
                   key={episode.id}
                   onClick={() => onEpisode(episode)}
                 >
-                  <div className={`episode-art art-${index % 4}`}>
-                    <FlaskConical size={25} strokeWidth={1.4} />
-                    <span>{String(index + 1).padStart(2, "0")}</span>
-                  </div>
+                  <span className="workbench-index tabular-nums" aria-hidden="true">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
                   <div className="workbench-detail">
                     <strong>{episode.title}</strong>
-                    <span>
-                      {episode.topic || "Untitled topic"} <i />{" "}
+                    <span className="tabular-nums">
+                      {episode.topic || "Untitled topic"} <i aria-hidden="true" />{" "}
                       {videoFormatSettings[episode.format].label} ·{" "}
-                      {formatDuration(episode.durationSeconds)} · {episode.aspectRatio}
+                      {formatDuration(episode.durationSeconds)} ·{" "}
+                      {episode.aspectRatio}
                     </span>
                   </div>
                   <Status value={episode.status} />
-                  <ArrowRight className="row-arrow" size={18} />
+                  <ArrowRight
+                    className="row-arrow"
+                    size={18}
+                    aria-hidden="true"
+                  />
                 </button>
               ))}
             </div>
           ) : (
             <EmptyState
-              title="Your workbench is wide open"
-              description="Start with a question, a strange fact, or a wonderfully bad idea."
+              title="Your workbench is empty"
+              description="Start with a working title, format, and rough outline."
               action={
                 <Button variant="secondary" onPress={onNew}>
-                  <Plus size={16} /> Add your first idea
+                  <Plus size={16} aria-hidden="true" /> Add your first idea
                 </Button>
               }
             />
           )}
         </section>
+
         <section className="creative-toolkit">
-          <SectionHeading
-            eyebrow="MAKE IT YOURS"
-            title="Your creative toolkit"
-          />
-          <button className="toolkit-card" onClick={() => onView("characters")}>
-            <span className="toolkit-icon mint">
-              <Users size={23} />
+          <SectionHeading title="Quick navigation" />
+          <button
+            type="button"
+            className="toolkit-card"
+            onClick={() => onView("edit-hub")}
+          >
+            <span className="toolkit-icon orange" aria-hidden="true">
+              <Layers size={21} />
             </span>
             <div>
-              <strong>A cast with character.</strong>
-              <p>Add the characters, voices, and references you actually use.</p>
+              <strong>Edit hub</strong>
+              <p>Browse B-roll, SFX, music, and local daemon media bins.</p>
             </div>
-            <ArrowRight size={18} />
+            <ArrowRight size={18} aria-hidden="true" />
           </button>
-          <button className="toolkit-card" onClick={() => onView("resources")}>
-            <span className="toolkit-icon purple">
-              <FolderOpen size={23} />
+          <button
+            type="button"
+            className="toolkit-card"
+            onClick={() => onView("characters")}
+          >
+            <span className="toolkit-icon mint" aria-hidden="true">
+              <Users size={21} />
             </span>
             <div>
-              <strong>Less searching. More making.</strong>
-              <p>References, voices, outros, and all the little pieces.</p>
+              <strong>Character bible</strong>
+              <p>Manage recurring cast, voice notes, and reference sheets.</p>
             </div>
-            <ArrowRight size={18} />
+            <ArrowRight size={18} aria-hidden="true" />
           </button>
-          <button className="companion-card" onClick={() => onView("settings")}>
-            <div>
-              <Command size={21} />
-              <span>YOUR CREATIVE COMPANION</span>
-            </div>
-            <strong>
-              Your ChatGPT.
-              <br />
-              Your workflow.
-            </strong>
-            <p>
-              Take a complete brief into your own ChatGPT session. Bring the
-              results home.
-            </p>
-            <span className="text-link">
-              Set up your companion <ArrowRight size={14} />
+          <button
+            type="button"
+            className="toolkit-card"
+            onClick={() => onView("resources")}
+          >
+            <span className="toolkit-icon purple" aria-hidden="true">
+              <FolderOpen size={21} />
             </span>
+            <div>
+              <strong>Resource library</strong>
+              <p>Organize uploaded media, links, and episode references.</p>
+            </div>
+            <ArrowRight size={18} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="toolkit-card"
+            onClick={() => onView("settings")}
+          >
+            <span className="toolkit-icon pink" aria-hidden="true">
+              <Settings2 size={21} />
+            </span>
+            <div>
+              <strong>Companion &amp; settings</strong>
+              <p>
+                Configure channel rules, ChatGPT MCP handoff, and local daemon.
+              </p>
+            </div>
+            <ArrowRight size={18} aria-hidden="true" />
           </button>
         </section>
       </div>
-      <section className="process-strip">
-        <div>
-          <span className="eyebrow">A SMALL IDEA. A CLEAR PATH.</span>
-          <h3>From “what if” to “watch this.”</h3>
-        </div>
-        <div className="process-steps">
-          {[
-            "Brainstorm",
-            "Build the story",
-            "Create in ChatGPT",
-            "Review & share",
-          ].map((step, index) => (
-            <div key={step}>
-              <span>{String(index + 1).padStart(2, "0")}</span>
-              <strong>{step}</strong>
-              {index !== 3 && <ChevronRight size={15} />}
-            </div>
-          ))}
-        </div>
-      </section>
     </>
   );
 }
@@ -1219,9 +1237,86 @@ function Stat({
         <span className={`stat-icon ${color}`}>{icon}</span>
         <span>{label}</span>
       </div>
-      <strong>{String(value).padStart(2, "0")}</strong>
-      <small>{hint}</small>
+      <strong className="tabular-nums">{String(value).padStart(2, "0")}</strong>
+      <small className="tabular-nums">{hint}</small>
     </div>
+  );
+}
+
+function NotificationsDialog({
+  notifications,
+  episodes,
+  unread,
+  onClose,
+  onOpenEpisode,
+  onMarkRead,
+}: {
+  notifications: ReturnType<typeof useStudio>["notifications"];
+  episodes: Episode[];
+  unread: number;
+  onClose: () => void;
+  onOpenEpisode: (episode: Episode) => void;
+  onMarkRead: (ids: string[]) => void;
+}) {
+  return (
+    <Dialog
+      title="Your notifications"
+      description="Updates from production runs and your ChatGPT companion."
+      onClose={onClose}
+    >
+      <div className="notification-list">
+        {!notifications.length ? (
+          <EmptyState
+            title="All quiet in the studio"
+            description="When your companion reports a result, you’ll see it here."
+          />
+        ) : (
+          notifications.map((item) => (
+            <button
+              type="button"
+              className={`notification-item ${item.read ? "" : "unread"}`}
+              key={item.id}
+              onClick={() => {
+                onMarkRead([item.id]);
+                const episode = episodes.find(
+                  (entry) => entry.id === item.episodeId,
+                );
+                onClose();
+                if (episode) onOpenEpisode(episode);
+              }}
+            >
+              <div className="notification-icon" aria-hidden="true">
+                <Radio size={18} />
+              </div>
+              <div>
+                <strong>{item.title}</strong>
+                <p>{item.message}</p>
+                <small className="tabular-nums">
+                  {new Date(item.createdAt).toLocaleString("en-US")}
+                </small>
+              </div>
+              {!item.read && <i className="live-dot" aria-hidden="true" />}
+            </button>
+          ))
+        )}
+      </div>
+      {unread > 0 && (
+        <div className="dialog-actions">
+          <Button
+            variant="secondary"
+            onPress={() =>
+              onMarkRead(
+                notifications
+                  .filter((item) => !item.read)
+                  .map((item) => item.id),
+              )
+            }
+          >
+            Mark all as read
+          </Button>
+        </div>
+      )}
+    </Dialog>
   );
 }
 
@@ -1239,6 +1334,7 @@ function NewEpisodeDialog({
   const [templateId, setTemplateId] = useState("");
   const [format, setFormat] = useState<VideoFormat>("short");
   const [error, setError] = useState("");
+
   const create = async () => {
     if (!title.trim()) {
       setError("Give your idea a working title.");
@@ -1252,23 +1348,26 @@ function NewEpisodeDialog({
         episodes: [episode, ...workspace.episodes],
       });
       onCreated(episode);
-    } catch (error) {
-      setError(errorText(error));
+    } catch (cause) {
+      setError(errorText(cause));
       notify(
         "Your idea could not be saved. Your title is still here.",
         "error",
       );
     }
   };
+
   const requestClose = () => {
     if (isSaving) return;
     if (
       (title.trim() || templateId || format !== "short") &&
       !window.confirm("Discard this unsaved idea?")
-    )
+    ) {
       return;
+    }
     onClose();
   };
+
   return (
     <Dialog
       title="Every video starts somewhere."
@@ -1304,11 +1403,12 @@ function NewEpisodeDialog({
         >
           {videoFormats.map((value) => (
             <option key={value} value={value}>
-              {videoFormatSettings[value].label} · {videoFormatSettings[value].aspectRatio}
+              {videoFormatSettings[value].label} ·{" "}
+              {videoFormatSettings[value].aspectRatio}
             </option>
           ))}
         </SelectField>
-        <p className="field-hint creation-format-hint">
+        <p className="field-hint creation-format-hint tabular-nums">
           {templateId
             ? "The selected template supplies the runtime and creative structure."
             : `${videoFormatSettings[format].label} · ${videoFormatSettings[format].aspectRatio}, starting at ${formatDuration(videoFormatSettings[format].defaultDuration)}.`}{" "}
@@ -1331,12 +1431,16 @@ function NewEpisodeDialog({
         </SelectField>
         {error && <ErrorMessage error={error} />}
         <div className="dialog-actions">
-          <Button variant="secondary" isDisabled={isSaving} onPress={requestClose}>
+          <Button
+            variant="secondary"
+            isDisabled={isSaving}
+            onPress={requestClose}
+          >
             Cancel
           </Button>
           <Button type="submit" className="accent-button" isDisabled={isSaving}>
             {isSaving ? "Creating…" : "Create idea"}
-            <ArrowRight size={16} />
+            <ArrowRight size={16} aria-hidden="true" />
           </Button>
         </div>
       </form>

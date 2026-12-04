@@ -25,11 +25,19 @@ import {
   buildSrtSubtitles,
   buildTimelineEdl,
   type Episode,
+  type Resource,
   type RoughCut,
   type RoughCutCaption,
   type RoughCutClip,
   type Workspace,
 } from "@/lib/domain";
+import {
+  nextTrackStartMs,
+  parseNonNegInt,
+  removeItemWithConfirm,
+  safeSlug,
+  updateItemById,
+} from "./list-utils";
 import {
   Button,
   ErrorMessage,
@@ -47,18 +55,14 @@ import {
 const tracks: RoughCutClip["track"][] = ["video", "overlay", "audio"];
 
 const trackColors: Record<RoughCutClip["track"], string> = {
-  video: "#f1815d",
-  overlay: "#af9ae4",
-  audio: "#86bbaa",
+  video: "var(--sf-track-video, #f1815d)",
+  overlay: "var(--sf-track-overlay, #af9ae4)",
+  audio: "var(--sf-track-audio, #86bbaa)",
 };
 
-function safeSlug(title: string): string {
-  return (
-    title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "episode"
-  );
+function parseVolume(value: string): number {
+  const num = Number(value);
+  return Number.isFinite(num) ? Math.min(2, Math.max(0, num)) : 1;
 }
 
 export function RoughCutEditor({
@@ -72,13 +76,14 @@ export function RoughCutEditor({
   onChange: (roughCut: RoughCut) => void;
   notify: Notify;
 }) {
-  const studio = useStudio();
-  const daemon = studio.daemon;
-  const exportCapCutToDaemon = studio.exportCapCutToDaemon;
-  const startRoughCutJob = studio.startRoughCutJob;
-  const getDaemonJob = studio.getDaemonJob;
-  const cancelDaemonJob = studio.cancelDaemonJob;
-  const fetchLocalMediaBlobUrl = studio.fetchLocalMediaBlobUrl;
+  const {
+    daemon,
+    exportCapCutToDaemon,
+    startRoughCutJob,
+    getDaemonJob,
+    cancelDaemonJob,
+    fetchLocalMediaBlobUrl,
+  } = useStudio();
 
   const roughCut: RoughCut = episode.roughCut ?? { clips: [], captions: [] };
   const [exporting, setExporting] = useState(false);
@@ -98,18 +103,23 @@ export function RoughCutEditor({
   const previewAbortRef = useRef<AbortController | null>(null);
   const getDaemonJobRef = useRef(getDaemonJob);
   const notifyRef = useRef(notify);
+
   useEffect(() => {
     getDaemonJobRef.current = getDaemonJob;
     notifyRef.current = notify;
   }, [getDaemonJob, notify]);
 
+  const revokePreviewBlob = () => {
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current);
+      blobUrlRef.current = null;
+    }
+  };
+
   useEffect(() => {
     return () => {
       previewAbortRef.current?.abort();
-      if (blobUrlRef.current) {
-        URL.revokeObjectURL(blobUrlRef.current);
-        blobUrlRef.current = null;
-      }
+      revokePreviewBlob();
     };
   }, []);
 
@@ -155,36 +165,29 @@ export function RoughCutEditor({
     const episodeMs = Math.max(1000, episode.durationSeconds * 1000);
     return roughCut.clips.reduce(
       (max, clip) =>
-        Math.max(max, clip.timelineStartMs + Math.max(0, clip.outMs - clip.inMs)),
+        Math.max(
+          max,
+          clip.timelineStartMs + Math.max(0, clip.outMs - clip.inMs),
+        ),
       episodeMs,
     );
   }, [episode.durationSeconds, roughCut.clips]);
 
   const addClip = () => {
-    const videoClips = roughCut.clips.filter((c) => c.track === "video");
-    const nextStart = videoClips.reduce(
-      (max, clip) =>
-        Math.max(max, clip.timelineStartMs + Math.max(0, clip.outMs - clip.inMs)),
-      0,
-    );
     const clip: RoughCutClip = {
       id: crypto.randomUUID(),
       label: `Clip ${roughCut.clips.length + 1}`,
       track: "video",
       inMs: 0,
       outMs: 3000,
-      timelineStartMs: nextStart,
+      timelineStartMs: nextTrackStartMs(roughCut.clips, "video"),
       volume: 1,
     };
     update({ clips: [...roughCut.clips, clip] });
   };
 
   const updateClip = (id: string, patch: Partial<RoughCutClip>) =>
-    update({
-      clips: roughCut.clips.map((clip) =>
-        clip.id === id ? { ...clip, ...patch } : clip,
-      ),
-    });
+    update({ clips: updateItemById(roughCut.clips, id, patch) });
 
   const removeClip = (clip: RoughCutClip) => {
     const hasContent = Boolean(
@@ -193,14 +196,12 @@ export function RoughCutEditor({
         clip.beatId ||
         clip.takeVersion?.trim(),
     );
-    if (
-      hasContent &&
-      !window.confirm(`Remove rough-cut clip “${clip.label}”?`)
-    )
-      return;
-    update({
-      clips: roughCut.clips.filter((item) => item.id !== clip.id),
-    });
+    const nextClips = removeItemWithConfirm(
+      roughCut.clips,
+      clip.id,
+      hasContent && `Remove rough-cut clip “${clip.label}”?`,
+    );
+    if (nextClips) update({ clips: nextClips });
   };
 
   const addCaption = () => {
@@ -247,21 +248,15 @@ export function RoughCutEditor({
   };
 
   const updateCaption = (id: string, patch: Partial<RoughCutCaption>) =>
-    update({
-      captions: roughCut.captions.map((cue) =>
-        cue.id === id ? { ...cue, ...patch } : cue,
-      ),
-    });
+    update({ captions: updateItemById(roughCut.captions, id, patch) });
 
   const removeCaption = (cue: RoughCutCaption) => {
-    if (
-      cue.text.trim() &&
-      !window.confirm(`Remove caption cue “${cue.text.slice(0, 40)}”?`)
-    )
-      return;
-    update({
-      captions: roughCut.captions.filter((item) => item.id !== cue.id),
-    });
+    const nextCaptions = removeItemWithConfirm(
+      roughCut.captions,
+      cue.id,
+      cue.text.trim() && `Remove caption cue “${cue.text.slice(0, 40)}”?`,
+    );
+    if (nextCaptions) update({ captions: nextCaptions });
   };
 
   const localRenderClips = useMemo(() => {
@@ -319,11 +314,8 @@ export function RoughCutEditor({
       return;
     }
     setRenderError("");
-    if (blobUrlRef.current) {
-      URL.revokeObjectURL(blobUrlRef.current);
-      blobUrlRef.current = null;
-      setPreviewBlobUrl("");
-    }
+    revokePreviewBlob();
+    setPreviewBlobUrl("");
     try {
       const job = await startRoughCutJob(
         episode.id,
@@ -352,10 +344,7 @@ export function RoughCutEditor({
     setLoadingPreview(true);
     setRenderError("");
     try {
-      if (blobUrlRef.current) {
-        URL.revokeObjectURL(blobUrlRef.current);
-        blobUrlRef.current = null;
-      }
+      revokePreviewBlob();
       const url = await fetchLocalMediaBlobUrl(
         renderJob.outputRelativePath,
         controller.signal,
@@ -372,8 +361,6 @@ export function RoughCutEditor({
       if (!controller.signal.aborted) setLoadingPreview(false);
     }
   };
-
-  const slug = safeSlug(episode.title);
 
   return (
     <div className="rough-cut">
@@ -392,249 +379,31 @@ export function RoughCutEditor({
         }
       />
 
-      <div
-        className="rough-cut-lanes"
-        role="region"
-        aria-label="Rough-cut track timeline"
-      >
-        {tracks.map((track) => {
-          const trackClips = roughCut.clips.filter(
-            (clip) => clip.track === track,
-          );
-          return (
-            <div className="rough-cut-lane" key={track}>
-              <span className="rough-cut-lane-label">{humanize(track)}</span>
-              <div className="rough-cut-lane-track">
-                {trackClips.map((clip) => {
-                  const leftPct = Math.min(
-                    100,
-                    Math.max(0, (clip.timelineStartMs / maxTimelineMs) * 100),
-                  );
-                  const durMs = Math.max(100, clip.outMs - clip.inMs);
-                  const widthPct = Math.max(
-                    3,
-                    Math.min(100 - leftPct, (durMs / maxTimelineMs) * 100),
-                  );
-                  return (
-                    <div
-                      key={clip.id}
-                      className="rough-cut-lane-clip"
-                      title={`${clip.label}: ${formatMs(clip.timelineStartMs)} (${formatMs(durMs)})`}
-                      style={{
-                        left: `${leftPct}%`,
-                        width: `${widthPct}%`,
-                        background: trackColors[track],
-                      }}
-                    >
-                      <span>{clip.label}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <TimelineLanes clips={roughCut.clips} maxTimelineMs={maxTimelineMs} />
 
       {!roughCut.clips.length ? (
         <p className="inline-empty">
-          No rough-cut clips yet. Add clips here or push assets directly from the
-          Edit Hub.
+          No rough-cut clips yet. Add clips here or push assets directly from
+          the Edit Hub.
         </p>
       ) : (
         <div className="rough-cut-clip-list">
-          {roughCut.clips.map((clip, index) => {
-            const invalidRange = clip.outMs <= clip.inMs;
-            return (
-              <div className="rough-cut-clip-card" key={clip.id}>
-                <div className="subsection-heading">
-                  <span className="eyebrow">
-                    CLIP {String(index + 1).padStart(2, "0")} ·{" "}
-                    {humanize(clip.track)}
-                    {clip.takeVersion ? ` · ${clip.takeVersion}` : ""}
-                  </span>
-                  <Button
-                    isIconOnly
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Remove clip ${index + 1}`}
-                    onPress={() => removeClip(clip)}
-                  >
-                    <Trash2 size={15} />
-                  </Button>
-                </div>
-
-                <div className="form-grid">
-                  <Field
-                    label={`Clip ${index + 1} label`}
-                    value={clip.label}
-                    maxLength={120}
-                    onChange={(label) => updateClip(clip.id, { label })}
-                  />
-                  <SelectField
-                    label={`Clip ${index + 1} track`}
-                    value={clip.track}
-                    onChange={(value) =>
-                      updateClip(clip.id, {
-                        track: value as RoughCutClip["track"],
-                      })
-                    }
-                  >
-                    {tracks.map((value) => (
-                      <option key={value} value={value}>
-                        {humanize(value)}
-                      </option>
-                    ))}
-                  </SelectField>
-                  <SelectField
-                    label={`Clip ${index + 1} storyboard beat`}
-                    value={clip.beatId ?? ""}
-                    onChange={(value) =>
-                      updateClip(clip.id, { beatId: value || undefined })
-                    }
-                  >
-                    <option value="">Unlinked</option>
-                    {episode.beats.map((beat, beatIndex) => (
-                      <option key={beat.id} value={beat.id}>
-                        {beatIndex + 1}. {beat.label} ({beat.start}–{beat.end}s)
-                      </option>
-                    ))}
-                  </SelectField>
-                  <SelectField
-                    label={`Clip ${index + 1} workspace resource`}
-                    value={clip.resourceId ?? ""}
-                    onChange={(value) => {
-                      const chosen = workspace.resources.find(
-                        (r) => r.id === value,
-                      );
-                      updateClip(clip.id, {
-                        resourceId: value || undefined,
-                        ...(chosen?.localRelativePath && !clip.localRelativePath
-                          ? { localRelativePath: chosen.localRelativePath }
-                          : {}),
-                        ...(chosen &&
-                        (clip.label.startsWith("Clip ") || !clip.label.trim())
-                          ? { label: chosen.title.slice(0, 120) }
-                          : {}),
-                      });
-                    }}
-                  >
-                    <option value="">None (use local path)</option>
-                    {workspace.resources.map((resource) => (
-                      <option key={resource.id} value={resource.id}>
-                        {resource.title} ({humanize(resource.kind)})
-                      </option>
-                    ))}
-                  </SelectField>
-                </div>
-
-                <div className="form-grid">
-                  <Field
-                    label={`Clip ${index + 1} local relative path`}
-                    value={clip.localRelativePath ?? ""}
-                    placeholder="episodes/<id>/takes/shot-1.mp4"
-                    onChange={(value) =>
-                      updateClip(clip.id, {
-                        localRelativePath: value.trim() ? value : undefined,
-                      })
-                    }
-                  />
-                  <Field
-                    label={`Clip ${index + 1} take version`}
-                    value={clip.takeVersion ?? ""}
-                    placeholder="Veo Take 2, Dreamina v1…"
-                    maxLength={100}
-                    onChange={(value) =>
-                      updateClip(clip.id, {
-                        takeVersion: value.trim() ? value : undefined,
-                      })
-                    }
-                  />
-                </div>
-
-                <div className="rough-cut-timing-grid">
-                  <Field
-                    label="In (ms)"
-                    type="number"
-                    min={0}
-                    max={43200000}
-                    step={50}
-                    value={clip.inMs}
-                    hint={formatMs(clip.inMs)}
-                    onChange={(value) => {
-                      const num = Number(value);
-                      updateClip(clip.id, {
-                        inMs: Number.isFinite(num)
-                          ? Math.max(0, Math.round(num))
-                          : 0,
-                      });
-                    }}
-                  />
-                  <Field
-                    label="Out (ms)"
-                    type="number"
-                    min={1}
-                    max={43200000}
-                    step={50}
-                    value={clip.outMs}
-                    hint={formatMs(clip.outMs)}
-                    aria-invalid={invalidRange}
-                    onChange={(value) => {
-                      const num = Number(value);
-                      updateClip(clip.id, {
-                        outMs: Number.isFinite(num)
-                          ? Math.max(0, Math.round(num))
-                          : 0,
-                      });
-                    }}
-                  />
-                  <Field
-                    label="Timeline start (ms)"
-                    type="number"
-                    min={0}
-                    max={43200000}
-                    step={50}
-                    value={clip.timelineStartMs}
-                    hint={formatMs(clip.timelineStartMs)}
-                    onChange={(value) => {
-                      const num = Number(value);
-                      updateClip(clip.id, {
-                        timelineStartMs: Number.isFinite(num)
-                          ? Math.max(0, Math.round(num))
-                          : 0,
-                      });
-                    }}
-                  />
-                  <Field
-                    label="Volume (0–2)"
-                    type="number"
-                    min={0}
-                    max={2}
-                    step={0.05}
-                    value={clip.volume}
-                    hint={`${Math.round(clip.volume * 100)}%`}
-                    onChange={(value) => {
-                      const num = Number(value);
-                      updateClip(clip.id, {
-                        volume: Number.isFinite(num)
-                          ? Math.min(2, Math.max(0, num))
-                          : 1,
-                      });
-                    }}
-                  />
-                </div>
-                {invalidRange && (
-                  <ErrorMessage error="Clip out time must be greater than in time." />
-                )}
-              </div>
-            );
-          })}
+          {roughCut.clips.map((clip, index) => (
+            <RoughCutClipCard
+              key={clip.id}
+              clip={clip}
+              index={index}
+              beats={episode.beats}
+              resources={workspace.resources}
+              onUpdate={(patch) => updateClip(clip.id, patch)}
+              onRemove={() => removeClip(clip)}
+            />
+          ))}
         </div>
       )}
 
       <div className="form-section">
         <SectionHeading
-          eyebrow="TIMED SUBTITLES"
           title="Captions & SRT cues"
           description="Edit timed English caption cues or seed them straight from your storyboard dialogue."
           action={
@@ -665,304 +434,606 @@ export function RoughCutEditor({
           </p>
         ) : (
           <div className="rough-cut-captions">
-            {roughCut.captions.map((cue, index) => {
-              const invalidCue = cue.endMs <= cue.startMs;
-              return (
-                <div className="rough-cut-caption-row" key={cue.id}>
-                  <div className="rough-cut-caption-times">
-                    <Field
-                      label={`Cue ${index + 1} start (ms)`}
-                      type="number"
-                      min={0}
-                      max={43200000}
-                      step={50}
-                      value={cue.startMs}
-                      hint={formatMs(cue.startMs)}
-                      onChange={(value) => {
-                        const num = Number(value);
-                        updateCaption(cue.id, {
-                          startMs: Number.isFinite(num)
-                            ? Math.max(0, Math.round(num))
-                            : 0,
-                        });
-                      }}
-                    />
-                    <Field
-                      label={`Cue ${index + 1} end (ms)`}
-                      type="number"
-                      min={1}
-                      max={43200000}
-                      step={50}
-                      value={cue.endMs}
-                      hint={formatMs(cue.endMs)}
-                      aria-invalid={invalidCue}
-                      onChange={(value) => {
-                        const num = Number(value);
-                        updateCaption(cue.id, {
-                          endMs: Number.isFinite(num)
-                            ? Math.max(0, Math.round(num))
-                            : 0,
-                        });
-                      }}
-                    />
-                    <Button
-                      isIconOnly
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Remove caption cue ${index + 1}`}
-                      onPress={() => removeCaption(cue)}
-                    >
-                      <Trash2 size={15} />
-                    </Button>
-                  </div>
-                  <Field
-                    label={`Cue ${index + 1} text`}
-                    value={cue.text}
-                    maxLength={1000}
-                    placeholder="On-screen English caption line…"
-                    onChange={(text) => updateCaption(cue.id, { text })}
-                  />
-                  {invalidCue && (
-                    <ErrorMessage error="Caption end time must follow start time." />
-                  )}
-                </div>
-              );
-            })}
+            {roughCut.captions.map((cue, index) => (
+              <RoughCutCaptionRow
+                key={cue.id}
+                cue={cue}
+                index={index}
+                onUpdate={(patch) => updateCaption(cue.id, patch)}
+                onRemove={() => removeCaption(cue)}
+              />
+            ))}
           </div>
         )}
       </div>
 
-      <div className="form-section">
-        <SectionHeading
-          eyebrow="NLE HANDOFF"
-          title="Export CapCut package"
-          description="Download CapCut manifest, SRT subtitles, and EDL interchange in-browser anytime, or write a structured media bundle to disk via the daemon."
-        />
-        <div className="rough-cut-export-grid">
-          <div className="rough-cut-export-card">
-            <Subtitles size={20} />
-            <h3>Download CapCut manifest, SRT &amp; EDL</h3>
-            <p>
-              Works offline in your browser without requiring the local daemon.
-              Includes track markers, ordered bin refs, captions, and brief.
-            </p>
-            <div className="button-row">
-              <Button
-                variant="secondary"
-                size="sm"
-                onPress={() =>
-                  downloadJson(
-                    buildCapCutManifest(episode, workspace),
-                    `${slug}-capcut-manifest.json`,
-                  )
-                }
-              >
-                <Download size={14} /> Manifest JSON
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onPress={() =>
-                  downloadText(
-                    buildSrtSubtitles(episode),
-                    `${slug}.srt`,
-                    "application/x-subrip;charset=utf-8",
-                  )
-                }
-              >
-                <Download size={14} /> SRT captions
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onPress={() =>
-                  downloadText(
-                    buildTimelineEdl(episode, workspace),
-                    `${slug}.edl`,
-                  )
-                }
-              >
-                <Download size={14} /> Timeline EDL
-              </Button>
+      <CapCutExportSection
+        episode={episode}
+        workspace={workspace}
+        slug={safeSlug(episode.title)}
+        daemonConnected={Boolean(daemon?.connected)}
+        exporting={exporting}
+        exportError={exportError}
+        exportResult={exportResult}
+        onDaemonExport={() => {
+          void handleDaemonCapCutExport();
+        }}
+      />
+
+      <RoughCutRenderSection
+        daemonConnected={Boolean(daemon?.connected)}
+        ffmpegAvailable={Boolean(daemon?.ffmpegAvailable)}
+        outputName={outputName}
+        onChangeOutputName={setOutputName}
+        localClipCount={localRenderClips.length}
+        totalClipCount={roughCut.clips.length}
+        renderJob={renderJob}
+        renderError={renderError}
+        loadingPreview={loadingPreview}
+        previewBlobUrl={previewBlobUrl}
+        onStartRender={() => {
+          void handleStartRender();
+        }}
+        onCancelRender={
+          cancelDaemonJob
+            ? (jobId) => {
+                void cancelDaemonJob(jobId).catch((cause) =>
+                  setRenderError(errorText(cause)),
+                );
+              }
+            : undefined
+        }
+        onPreviewRender={() => {
+          void handlePreviewRender();
+        }}
+      />
+    </div>
+  );
+}
+
+function TimelineLanes({
+  clips,
+  maxTimelineMs,
+}: {
+  clips: RoughCutClip[];
+  maxTimelineMs: number;
+}) {
+  return (
+    <div
+      className="rough-cut-lanes"
+      role="region"
+      aria-label="Rough-cut track timeline"
+    >
+      {tracks.map((track) => {
+        const trackClips = clips.filter((clip) => clip.track === track);
+        return (
+          <div className="rough-cut-lane" key={track}>
+            <span className="rough-cut-lane-label">{humanize(track)}</span>
+            <div className="rough-cut-lane-track">
+              {trackClips.map((clip) => {
+                const leftPct = Math.min(
+                  100,
+                  Math.max(0, (clip.timelineStartMs / maxTimelineMs) * 100),
+                );
+                const durMs = Math.max(100, clip.outMs - clip.inMs);
+                const widthPct = Math.max(
+                  3,
+                  Math.min(100 - leftPct, (durMs / maxTimelineMs) * 100),
+                );
+                return (
+                  <div
+                    key={clip.id}
+                    className="rough-cut-lane-clip"
+                    title={`${clip.label}: ${formatMs(clip.timelineStartMs)} (${formatMs(durMs)})`}
+                    style={{
+                      left: `${leftPct}%`,
+                      width: `${widthPct}%`,
+                      background: trackColors[track],
+                    }}
+                  >
+                    <span>{clip.label}</span>
+                  </div>
+                );
+              })}
             </div>
           </div>
+        );
+      })}
+    </div>
+  );
+}
 
-          <div className="rough-cut-export-card">
-            <FolderOutput size={20} />
-            <h3>Disk bundle via Local Companion Daemon</h3>
-            {daemon?.connected ? (
-              <>
-                <p>
-                  Writes organized folders (<code>01_A-Roll_and_AI_Takes/</code>{" "}
-                  through <code>05_Captions_and_Script/</code>) inside your
-                  paired workspace root.
-                </p>
-                <Button
-                  className="accent-button"
-                  size="sm"
-                  isDisabled={exporting}
-                  onPress={() => {
-                    void handleDaemonCapCutExport();
-                  }}
-                >
-                  <Scissors size={14} />
-                  {exporting ? "Exporting…" : "Export CapCut package"}
-                </Button>
-              </>
-            ) : (
-              <p>
-                Pair your Local Companion Daemon in{" "}
-                <strong>Channel &amp; settings</strong> to copy local clips into
-                a ready-to-import CapCut folder bundle on disk.
-              </p>
-            )}
+function RoughCutClipCard({
+  clip,
+  index,
+  beats,
+  resources,
+  onUpdate,
+  onRemove,
+}: {
+  clip: RoughCutClip;
+  index: number;
+  beats: Episode["beats"];
+  resources: Resource[];
+  onUpdate: (patch: Partial<RoughCutClip>) => void;
+  onRemove: () => void;
+}) {
+  const invalidRange = clip.outMs <= clip.inMs;
+
+  return (
+    <div className="rough-cut-clip-card">
+      <div className="subsection-heading">
+        <span className="field-hint">
+          Clip {String(index + 1).padStart(2, "0")} · {humanize(clip.track)}
+          {clip.takeVersion ? ` · ${clip.takeVersion}` : ""}
+        </span>
+        <Button
+          isIconOnly
+          variant="ghost"
+          size="sm"
+          aria-label={`Remove clip ${index + 1}`}
+          onPress={onRemove}
+        >
+          <Trash2 size={15} />
+        </Button>
+      </div>
+
+      <div className="form-grid">
+        <Field
+          label={`Clip ${index + 1} label`}
+          value={clip.label}
+          maxLength={120}
+          onChange={(label) => onUpdate({ label })}
+        />
+        <SelectField
+          label={`Clip ${index + 1} track`}
+          value={clip.track}
+          onChange={(value) =>
+            onUpdate({ track: value as RoughCutClip["track"] })
+          }
+        >
+          {tracks.map((value) => (
+            <option key={value} value={value}>
+              {humanize(value)}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label={`Clip ${index + 1} storyboard beat`}
+          value={clip.beatId ?? ""}
+          onChange={(value) => onUpdate({ beatId: value || undefined })}
+        >
+          <option value="">Unlinked</option>
+          {beats.map((beat, beatIndex) => (
+            <option key={beat.id} value={beat.id}>
+              {beatIndex + 1}. {beat.label} ({beat.start}–{beat.end}s)
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label={`Clip ${index + 1} workspace resource`}
+          value={clip.resourceId ?? ""}
+          onChange={(value) => {
+            const chosen = resources.find((r) => r.id === value);
+            onUpdate({
+              resourceId: value || undefined,
+              ...(chosen?.localRelativePath && !clip.localRelativePath
+                ? { localRelativePath: chosen.localRelativePath }
+                : {}),
+              ...(chosen &&
+              (clip.label.startsWith("Clip ") || !clip.label.trim())
+                ? { label: chosen.title.slice(0, 120) }
+                : {}),
+            });
+          }}
+        >
+          <option value="">None (use local path)</option>
+          {resources.map((resource) => (
+            <option key={resource.id} value={resource.id}>
+              {resource.title} ({humanize(resource.kind)})
+            </option>
+          ))}
+        </SelectField>
+      </div>
+
+      <div className="form-grid">
+        <Field
+          label={`Clip ${index + 1} local relative path`}
+          value={clip.localRelativePath ?? ""}
+          placeholder="episodes/<id>/takes/shot-1.mp4"
+          onChange={(value) =>
+            onUpdate({ localRelativePath: value.trim() ? value : undefined })
+          }
+        />
+        <Field
+          label={`Clip ${index + 1} take version`}
+          value={clip.takeVersion ?? ""}
+          placeholder="Veo Take 2, Dreamina v1…"
+          maxLength={100}
+          onChange={(value) =>
+            onUpdate({ takeVersion: value.trim() ? value : undefined })
+          }
+        />
+      </div>
+
+      <div className="rough-cut-timing-grid">
+        <Field
+          label="In (ms)"
+          type="number"
+          min={0}
+          max={43200000}
+          step={50}
+          value={clip.inMs}
+          hint={formatMs(clip.inMs)}
+          onChange={(value) => onUpdate({ inMs: parseNonNegInt(value) })}
+        />
+        <Field
+          label="Out (ms)"
+          type="number"
+          min={1}
+          max={43200000}
+          step={50}
+          value={clip.outMs}
+          hint={formatMs(clip.outMs)}
+          aria-invalid={invalidRange}
+          onChange={(value) => onUpdate({ outMs: parseNonNegInt(value) })}
+        />
+        <Field
+          label="Timeline start (ms)"
+          type="number"
+          min={0}
+          max={43200000}
+          step={50}
+          value={clip.timelineStartMs}
+          hint={formatMs(clip.timelineStartMs)}
+          onChange={(value) =>
+            onUpdate({ timelineStartMs: parseNonNegInt(value) })
+          }
+        />
+        <Field
+          label="Volume (0–2)"
+          type="number"
+          min={0}
+          max={2}
+          step={0.05}
+          value={clip.volume}
+          hint={`${Math.round(clip.volume * 100)}%`}
+          onChange={(value) => onUpdate({ volume: parseVolume(value) })}
+        />
+      </div>
+
+      {invalidRange && (
+        <ErrorMessage error="Clip out time must be greater than in time." />
+      )}
+    </div>
+  );
+}
+
+function RoughCutCaptionRow({
+  cue,
+  index,
+  onUpdate,
+  onRemove,
+}: {
+  cue: RoughCutCaption;
+  index: number;
+  onUpdate: (patch: Partial<RoughCutCaption>) => void;
+  onRemove: () => void;
+}) {
+  const invalidCue = cue.endMs <= cue.startMs;
+
+  return (
+    <div className="rough-cut-caption-row">
+      <div className="rough-cut-caption-times">
+        <Field
+          label={`Cue ${index + 1} start (ms)`}
+          type="number"
+          min={0}
+          max={43200000}
+          step={50}
+          value={cue.startMs}
+          hint={formatMs(cue.startMs)}
+          onChange={(value) => onUpdate({ startMs: parseNonNegInt(value) })}
+        />
+        <Field
+          label={`Cue ${index + 1} end (ms)`}
+          type="number"
+          min={1}
+          max={43200000}
+          step={50}
+          value={cue.endMs}
+          hint={formatMs(cue.endMs)}
+          aria-invalid={invalidCue}
+          onChange={(value) => onUpdate({ endMs: parseNonNegInt(value) })}
+        />
+        <Button
+          isIconOnly
+          variant="ghost"
+          size="sm"
+          aria-label={`Remove caption cue ${index + 1}`}
+          onPress={onRemove}
+        >
+          <Trash2 size={15} />
+        </Button>
+      </div>
+      <Field
+        label={`Cue ${index + 1} text`}
+        value={cue.text}
+        maxLength={1000}
+        placeholder="On-screen English caption line…"
+        onChange={(text) => onUpdate({ text })}
+      />
+      {invalidCue && (
+        <ErrorMessage error="Caption end time must follow start time." />
+      )}
+    </div>
+  );
+}
+
+function CapCutExportSection({
+  episode,
+  workspace,
+  slug,
+  daemonConnected,
+  exporting,
+  exportError,
+  exportResult,
+  onDaemonExport,
+}: {
+  episode: Episode;
+  workspace: Workspace;
+  slug: string;
+  daemonConnected: boolean;
+  exporting: boolean;
+  exportError: string;
+  exportResult: CapCutExportResult | null;
+  onDaemonExport: () => void;
+}) {
+  return (
+    <div className="form-section">
+      <SectionHeading
+        title="Export CapCut package"
+        description="Download CapCut manifest, SRT subtitles, and EDL interchange in-browser anytime, or write a structured media bundle to disk via the daemon."
+      />
+      <div className="rough-cut-export-grid">
+        <div className="rough-cut-export-card">
+          <Subtitles size={20} />
+          <h3>Download CapCut manifest, SRT &amp; EDL</h3>
+          <p>
+            Works offline in your browser without requiring the local daemon.
+            Includes track markers, ordered bin refs, captions, and brief.
+          </p>
+          <div className="button-row">
+            <Button
+              variant="secondary"
+              size="sm"
+              onPress={() =>
+                downloadJson(
+                  buildCapCutManifest(episode, workspace),
+                  `${slug}-capcut-manifest.json`,
+                )
+              }
+            >
+              <Download size={14} /> Manifest JSON
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onPress={() =>
+                downloadText(
+                  buildSrtSubtitles(episode),
+                  `${slug}.srt`,
+                  "application/x-subrip;charset=utf-8",
+                )
+              }
+            >
+              <Download size={14} /> SRT captions
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onPress={() =>
+                downloadText(
+                  buildTimelineEdl(episode, workspace),
+                  `${slug}.edl`,
+                )
+              }
+            >
+              <Download size={14} /> Timeline EDL
+            </Button>
           </div>
         </div>
 
-        {exportError && <ErrorMessage error={exportError} />}
-        {exportResult && (
-          <div className="daemon-export-summary" role="status">
-            <strong>
-              <CheckCircle2 size={16} /> Exported to{" "}
-              <code>{exportResult.exportRelativePath}</code>
-            </strong>
-            <p>
-              {exportResult.copiedFiles.length} local file
-              {exportResult.copiedFiles.length === 1 ? "" : "s"} packaged ·{" "}
-              {exportResult.missingFiles.length} missing or cloud-only asset
-              {exportResult.missingFiles.length === 1 ? "" : "s"}
-            </p>
-            {exportResult.copiedFiles.length > 0 && (
-              <ul>
-                {exportResult.copiedFiles.map((file) => (
-                  <li key={file}>
-                    <code>{file}</code>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {exportResult.missingFiles.length > 0 && (
-              <ul className="missing-files-list">
-                {exportResult.missingFiles.map((missing, index) => (
-                  <li key={`${missing.title}-${index}`}>
-                    <strong>{missing.title}:</strong> {missing.reason}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="form-section">
-        <SectionHeading
-          eyebrow="LOCAL FFMPEG PREVIEW"
-          title="Render rough-cut preview"
-          description="Assemble linked local clips via native FFmpeg on your workstation without uploading large masters."
-        />
-        {daemon?.connected && daemon.ffmpegAvailable ? (
-          <div className="rough-cut-render-box">
-            <div className="form-grid">
-              <Field
-                label="Preview output filename"
-                value={outputName}
-                onChange={setOutputName}
-                placeholder="rough-cut-preview.mp4"
-                hint={`${localRenderClips.length} of ${roughCut.clips.length} clips have local workspace paths ready for FFmpeg.`}
-              />
-            </div>
-            <div className="button-row">
+        <div className="rough-cut-export-card">
+          <FolderOutput size={20} />
+          <h3>Disk bundle via Local Companion Daemon</h3>
+          {daemonConnected ? (
+            <>
+              <p>
+                Writes organized folders (<code>01_A-Roll_and_AI_Takes/</code>{" "}
+                through <code>05_Captions_and_Script/</code>) inside your paired
+                workspace root.
+              </p>
               <Button
                 className="accent-button"
                 size="sm"
-                isDisabled={
-                  !localRenderClips.length ||
-                  Boolean(
-                    renderJob &&
-                      ["queued", "running"].includes(renderJob.status),
-                  )
-                }
-                onPress={() => {
-                  void handleStartRender();
-                }}
+                isDisabled={exporting}
+                onPress={onDaemonExport}
               >
-                <Film size={14} /> Render rough-cut preview
+                <Scissors size={14} />
+                {exporting ? "Exporting…" : "Export CapCut package"}
               </Button>
-              {renderJob &&
-                ["queued", "running"].includes(renderJob.status) &&
-                cancelDaemonJob && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => {
-                      void cancelDaemonJob(renderJob.id).catch((cause) =>
-                        setRenderError(errorText(cause)),
-                      );
-                    }}
-                  >
-                    <Square size={14} /> Cancel render
-                  </Button>
+            </>
+          ) : (
+            <p>
+              Pair your Local Companion Daemon in{" "}
+              <strong>Channel &amp; settings</strong> to copy local clips into a
+              ready-to-import CapCut folder bundle on disk.
+            </p>
+          )}
+        </div>
+      </div>
+
+      {exportError && <ErrorMessage error={exportError} />}
+      {exportResult && (
+        <div className="daemon-export-summary" role="status">
+          <strong>
+            <CheckCircle2 size={16} /> Exported to{" "}
+            <code>{exportResult.exportRelativePath}</code>
+          </strong>
+          <p>
+            {exportResult.copiedFiles.length} local file
+            {exportResult.copiedFiles.length === 1 ? "" : "s"} packaged ·{" "}
+            {exportResult.missingFiles.length} missing or cloud-only asset
+            {exportResult.missingFiles.length === 1 ? "" : "s"}
+          </p>
+          {exportResult.copiedFiles.length > 0 && (
+            <ul>
+              {exportResult.copiedFiles.map((file) => (
+                <li key={file}>
+                  <code>{file}</code>
+                </li>
+              ))}
+            </ul>
+          )}
+          {exportResult.missingFiles.length > 0 && (
+            <ul className="missing-files-list">
+              {exportResult.missingFiles.map((missing, index) => (
+                <li key={`${missing.title}-${index}`}>
+                  <strong>{missing.title}:</strong> {missing.reason}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RoughCutRenderSection({
+  daemonConnected,
+  ffmpegAvailable,
+  outputName,
+  onChangeOutputName,
+  localClipCount,
+  totalClipCount,
+  renderJob,
+  renderError,
+  loadingPreview,
+  previewBlobUrl,
+  onStartRender,
+  onCancelRender,
+  onPreviewRender,
+}: {
+  daemonConnected: boolean;
+  ffmpegAvailable: boolean;
+  outputName: string;
+  onChangeOutputName: (value: string) => void;
+  localClipCount: number;
+  totalClipCount: number;
+  renderJob: DaemonJob | null;
+  renderError: string;
+  loadingPreview: boolean;
+  previewBlobUrl: string;
+  onStartRender: () => void;
+  onCancelRender?: (jobId: string) => void;
+  onPreviewRender: () => void;
+}) {
+  const isRenderActive = Boolean(
+    renderJob && ["queued", "running"].includes(renderJob.status),
+  );
+
+  return (
+    <div className="form-section">
+      <SectionHeading
+        title="Render rough-cut preview"
+        description="Assemble linked local clips via native FFmpeg on your workstation without uploading large masters."
+      />
+      {daemonConnected && ffmpegAvailable ? (
+        <div className="rough-cut-render-box">
+          <div className="form-grid">
+            <Field
+              label="Preview output filename"
+              value={outputName}
+              onChange={onChangeOutputName}
+              placeholder="rough-cut-preview.mp4"
+              hint={`${localClipCount} of ${totalClipCount} clips have local workspace paths ready for FFmpeg.`}
+            />
+          </div>
+          <div className="button-row">
+            <Button
+              className="accent-button"
+              size="sm"
+              isDisabled={!localClipCount || isRenderActive}
+              onPress={onStartRender}
+            >
+              <Film size={14} /> Render rough-cut preview
+            </Button>
+            {isRenderActive && renderJob && onCancelRender && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onPress={() => onCancelRender(renderJob.id)}
+              >
+                <Square size={14} /> Cancel render
+              </Button>
+            )}
+          </div>
+
+          {renderError && <ErrorMessage error={renderError} />}
+
+          {renderJob && (
+            <div className="daemon-job-banner" role="status">
+              <div className="daemon-job-head">
+                <strong>Render status: {humanize(renderJob.status)}</strong>
+                <span>{renderJob.progress}%</span>
+              </div>
+              <div className="progress-track">
+                <span style={{ width: `${renderJob.progress}%` }} />
+              </div>
+              <div className="daemon-job-foot">
+                <span>{renderJob.message}</span>
+                {renderJob.outputRelativePath && (
+                  <code>{renderJob.outputRelativePath}</code>
+                )}
+              </div>
+              {renderJob.status === "completed" &&
+                renderJob.outputRelativePath && (
+                  <div className="button-row">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      isDisabled={loadingPreview}
+                      onPress={onPreviewRender}
+                    >
+                      <Play size={14} />
+                      {loadingPreview ? "Loading…" : "Preview rendered MP4"}
+                    </Button>
+                  </div>
                 )}
             </div>
+          )}
 
-            {renderError && <ErrorMessage error={renderError} />}
-
-            {renderJob && (
-              <div className="daemon-job-banner" role="status">
-                <div className="daemon-job-head">
-                  <strong>
-                    Render status: {humanize(renderJob.status)}
-                  </strong>
-                  <span>{renderJob.progress}%</span>
-                </div>
-                <div className="progress-track">
-                  <span style={{ width: `${renderJob.progress}%` }} />
-                </div>
-                <div className="daemon-job-foot">
-                  <span>{renderJob.message}</span>
-                  {renderJob.outputRelativePath && (
-                    <code>{renderJob.outputRelativePath}</code>
-                  )}
-                </div>
-                {renderJob.status === "completed" &&
-                  renderJob.outputRelativePath && (
-                    <div className="button-row">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        isDisabled={loadingPreview}
-                        onPress={() => {
-                          void handlePreviewRender();
-                        }}
-                      >
-                        <Play size={14} />
-                        {loadingPreview ? "Loading…" : "Preview rendered MP4"}
-                      </Button>
-                    </div>
-                  )}
-              </div>
-            )}
-
-            {previewBlobUrl && (
-              <video
-                className="resource-media"
-                src={previewBlobUrl}
-                controls
-                preload="metadata"
-              />
-            )}
-          </div>
-        ) : (
-          <div className="info-callout">
-            <HardDrive size={19} />
-            <p>
-              {daemon?.connected
-                ? "Local Companion Daemon is connected, but FFmpeg was not detected on your workstation PATH. Install FFmpeg to render rough-cut MP4 previews."
-                : "Connect the Local Companion Daemon (with FFmpeg) in Channel & settings to render rough-cut MP4 previews directly from local clips."}
-            </p>
-          </div>
-        )}
-      </div>
+          {previewBlobUrl && (
+            <video
+              className="resource-media"
+              src={previewBlobUrl}
+              controls
+              preload="metadata"
+            />
+          )}
+        </div>
+      ) : (
+        <div className="info-callout">
+          <HardDrive size={19} />
+          <p>
+            {daemonConnected
+              ? "Local Companion Daemon is connected, but FFmpeg was not detected on your workstation PATH. Install FFmpeg to render rough-cut MP4 previews."
+              : "Connect the Local Companion Daemon (with FFmpeg) in Channel & settings to render rough-cut MP4 previews directly from local clips."}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

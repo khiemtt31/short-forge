@@ -1,6 +1,19 @@
 # Acceptance evidence
 
-> **Current Phase 2 status (2026-11-29):** `V2-01` through `V2-10` implemented and verified locally (lint, typecheck, 220 unit/PGlite/daemon tests, dependency audit, Turbopack production builds, and 7/7 Chromium E2E tests including mocked Phase 2 cloud/daemon suites). GitHub `production` environment and `main` branch protection were configured via `gh`; Supabase `videlity` (`mrvlgbzsfzecgjmmldfi`) was restored to `ACTIVE_HEALTHY` and Vercel `nodeVersion` was updated to `22.x`, with live migration push (`SUPABASE_ACCESS_TOKEN`/`SUPABASE_DB_PASSWORD`) and PR CI/Vercel rollout tracked below.
+> **Current Phase 2 status (2026-12-04):** `V2-01` through `V2-10` plus the UI/UX de-slop and clean-code modularization pass are implemented and verified locally (lint, typecheck, 220 unit/PGlite/daemon tests, Turbopack production builds with both CI keys, and 7/7 Chromium E2E tests including desktop and `390x844` reduced-motion mobile/keyboard suites). Hosted Supabase project `videlity` (`mrvlgbzsfzecgjmmldfi`) migrations and live Vercel production deployment (`https://videlity.vercel.app`) are active on `main`; this local UI refactor remains ready for commit/PR/deploy verification.
+
+## UI/UX de-slop & clean-code modularization — 2026-12-04
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| Skill & 2-agent execution | Completed locally | Added `.agents/skills/ui-deslop-refiner/SKILL.md` (`web-design-guidelines`, `deslop-skills`, `ui-ux-pro-max`, clean-code rules) and ran `ui-ux-deslop-designer` + `clean-code-ui-refactorer` on disjoint files (`Welcome`/`Overview` visual simplification, dead `.demo-banner*`/hero CSS removal pruning `src/app/globals.css` to `4,426` lines, WCAG AA `--sf-subtle` `#939d8c` + `tabular-nums` + `>= 44px` mobile touch targets, `episodes.tsx` split from `2,548` lines into focused modules plus `list-utils.ts` and `settings-panels.tsx`) |
+| Reduced-motion mobile drawer fix | Passed | Playwright E2E caught focus remaining on `body` under `prefers-reduced-motion: reduce` because `* { transition-duration: 0.01ms !important }` put a step-end `visibility` transition on `.sf-brand`; cleared `transition: none !important` on `.sf-sidebar, .sf-sidebar *, .sf-brand` under reduced motion (`src/app/globals.css`) and added visibility check + fallback retry timer in `src/components/studio/studio-app.tsx` |
+| Strict lint | Passed | `npm run lint -- --max-warnings 0`; 0 errors, 0 warnings after final code/CSS edits |
+| Sequential typecheck | Passed | `npm run typecheck` (`next typegen && tsc --noEmit`) |
+| Unit, daemon & PostgreSQL tests | Passed | `npm run test:coverage`: **26/26 files, 220/220 tests** (`73.7%` Stmts, `69.57%` Branch, `68.47%` Funcs, `75.18%` Lines) |
+| Production builds | Passed | `Next.js 16.4.5` (`next build`): verified cleanly after final edits with both CI browser E2E env (`ci.invalid.ci`) and standard CI env (`ci-publishable-key`) |
+| Production browser suite | Passed | `VIDELITY_E2E_PRODUCTION=1 npm run test:e2e`: **7/7 Chromium tests passed (4.6s)** across `api.spec.ts`, `auth-gate.spec.ts`, and `phase2-studio.spec.ts` (including `390x844` mobile + `prefers-reduced-motion: reduce` drawer focus trap / Escape restore / zero horizontal overflow in `1.8s` and 5-tab keyboard navigation in `628ms` using mocked cloud/daemon routes) |
+| Whitespace & index hygiene | Passed | `git diff --check` clean (0 warnings) and `codegraph sync` up to date after final documentation edit |
 
 ## Phase 2 Hybrid Studio & Hardening — 2026-11-27
 

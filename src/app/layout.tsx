@@ -12,7 +12,14 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
-      <body>{children}</body>
+      <body>
+        <div className="sf-ambient-aura" aria-hidden="true">
+          <span className="sf-aura-lobe sf-aura-lobe-a" />
+          <span className="sf-aura-lobe sf-aura-lobe-b" />
+          <span className="sf-aura-lobe sf-aura-lobe-c" />
+        </div>
+        {children}
+      </body>
     </html>
   );
 }

@@ -14,6 +14,7 @@ This is the maintained implementation guide for phase one. Product behavior, cod
 
 ## Design and implementation
 
+- [Visual architecture & use-case flows](visual-architecture.md)
 - [Architecture and trust boundaries](architecture.md)
 - [Architecture decisions](decisions.md)
 - [Source audit and Videlity adaptation](source-audit.md)

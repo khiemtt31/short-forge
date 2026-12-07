@@ -2,6 +2,13 @@
 
 > **Current Phase 2 status (2026-12-07):** `V2-01` through `V2-10`, the UI/UX de-slop modularization pass, and the red-and-dark theme with a continuously shifting center-top ambient aura are implemented and verified locally (`npm run lint -- --max-warnings 0`, `npm run typecheck`, 220 unit/PGlite/daemon tests, Turbopack production builds with both CI keys, and 7/7 Chromium E2E tests including desktop and `390x844` reduced-motion mobile/keyboard suites). Hosted Supabase project `videlity` (`mrvlgbzsfzecgjmmldfi`) migrations and live Vercel production deployment (`https://videlity.vercel.app`) are active on `main`.
 
+## Visual architecture & flow diagrams — 2026-12-07
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| Mermaid visual reference & links | Passed | Added `docs/visual-architecture.md` (system topology, 3 traffic lanes, and 5 use-case Mermaid diagrams covering Google sign-in allowlist, OPFS offline sync & 409 merge, Local Daemon + FFmpeg + CapCut export, ChatGPT Plus MCP loop, and Dreamina/Flow/Veo scenes) and linked it from `README.md` and `docs/README.md`; verified link targets and route/tool parity |
+| Whitespace & index hygiene | Passed | `git diff --check` clean (0 warnings) and `codegraph sync` up to date after final documentation edit |
+
 ## Red-dark theme & Gemini center-top ambient aura — 2026-12-07
 
 | Check | Result | Evidence / scope |

@@ -3,17 +3,17 @@
   display: grid;
   place-items: center;
   padding: 32px 20px;
-  background:
-    radial-gradient(ellipse at top, #3b2b24 0, transparent 55%), #101113;
-  color: #f0f1ed;
+  background: transparent;
+  color: #f6eeee;
 }
 .card {
   width: min(100%, 540px);
-  border: 1px solid #35383a;
+  border: 1px solid #362127;
   border-radius: 24px;
   padding: 34px;
-  background: #191b1e;
-  box-shadow: 0 24px 80px #0005;
+  background: rgba(20, 13, 16, 0.88);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 24px 80px #0007;
 }
 .brand {
   display: flex;
@@ -30,12 +30,12 @@
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  color: #17191c;
-  background: #f58c67;
+  color: #fff6f7;
+  background: #c91d2f;
   font-size: 22px;
 }
 .eyebrow {
-  color: #f58c67;
+  color: #ff6b78;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 2px;
@@ -48,14 +48,14 @@
   letter-spacing: -1px;
 }
 .card p {
-  color: #b4b9b5;
+  color: #baa2a7;
   font-size: 14px;
   line-height: 1.65;
 }
 .account {
   display: inline-block;
-  color: #dfe7db;
-  background: #252b26;
+  color: #f4dde0;
+  background: #26171c;
   padding: 8px 12px;
   border-radius: 8px;
   margin: 8px 0 12px;
@@ -63,20 +63,20 @@
   overflow-wrap: anywhere;
 }
 .permissions {
-  border-top: 1px solid #333638;
-  border-bottom: 1px solid #333638;
+  border-top: 1px solid #362127;
+  border-bottom: 1px solid #362127;
   padding: 20px 0;
   margin: 20px 0;
 }
 .permissions p {
   margin: 0 0 10px;
-  color: #e4e6df;
+  color: #f6eeee;
   font-weight: 600;
 }
 .permissions ul {
   padding-left: 19px;
   margin: 0;
-  color: #b4b9b5;
+  color: #baa2a7;
   font-size: 13px;
   line-height: 1.85;
 }
@@ -102,25 +102,25 @@
   transition: background 0.15s;
 }
 .button {
-  background: #f58c67;
-  color: #17191c;
+  background: #c91d2f;
+  color: #fff6f7;
   flex: 1;
 }
 .button:hover {
-  background: #ffa789;
+  background: #d61f32;
 }
 .secondary {
   background: transparent;
-  color: #e2e5de;
-  border-color: #454a44;
+  color: #f2e7e9;
+  border-color: #462930;
 }
 .secondary:hover {
-  background: #272b27;
+  background: #28171c;
 }
 .error {
   padding: 12px 14px;
-  background: #442727;
-  color: #ffd0c7 !important;
+  background: #42171c;
+  color: #ffbfc4 !important;
   border-radius: 10px;
 }
 .foot {
@@ -129,7 +129,7 @@
 }
 .button:focus-visible,
 .secondary:focus-visible {
-  outline: 3px solid #f58c67;
+  outline: 3px solid #ef4454;
   outline-offset: 4px;
 }
 @media (max-width: 480px) {

@@ -1,6 +1,16 @@
 # Acceptance evidence
 
-> **Current Phase 2 status (2026-12-04):** `V2-01` through `V2-10` plus the UI/UX de-slop and clean-code modularization pass are implemented and verified locally (lint, typecheck, 220 unit/PGlite/daemon tests, Turbopack production builds with both CI keys, and 7/7 Chromium E2E tests including desktop and `390x844` reduced-motion mobile/keyboard suites). Hosted Supabase project `videlity` (`mrvlgbzsfzecgjmmldfi`) migrations and live Vercel production deployment (`https://videlity.vercel.app`) are active on `main`; this local UI refactor remains ready for commit/PR/deploy verification.
+> **Current Phase 2 status (2026-12-07):** `V2-01` through `V2-10`, the UI/UX de-slop modularization pass, and the red-and-dark theme with a continuously shifting center-top ambient aura are implemented and verified locally (`npm run lint -- --max-warnings 0`, `npm run typecheck`, 220 unit/PGlite/daemon tests, Turbopack production builds with both CI keys, and 7/7 Chromium E2E tests including desktop and `390x844` reduced-motion mobile/keyboard suites). Hosted Supabase project `videlity` (`mrvlgbzsfzecgjmmldfi`) migrations and live Vercel production deployment (`https://videlity.vercel.app`) are active on `main`.
+
+## Red-dark theme & Gemini center-top ambient aura — 2026-12-07
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| Palette & ambient aura implementation | Completed locally | Updated `src/app/layout.tsx`, `src/app/globals.css`, `src/app/connect/consent/consent.module.css`, and `src/app/icon.svg` to a cohesive obsidian-dark + crimson-red palette (`--background: #090708`, `--sf-coral: #e83b4a`, CTA `#c91d2f` / hover `#d61f32` with `#fff6f7` ink, `--sf-subtle: #a68e93` at `5.90:1`–`6.31:1` WCAG AA contrast) behind a 3-lobe GPU-composited center-top blurred aura (`animation: none !important` static fallback under `prefers-reduced-motion: reduce`) |
+| Strict lint & typecheck | Passed | `npm run lint -- --max-warnings 0` (0 errors, 0 warnings) and `npm run typecheck` (`next typegen && tsc --noEmit`) |
+| Unit, daemon & PostgreSQL tests | Passed | `npm run test:coverage`: **26/26 files, 220/220 tests** (`73.7%` Stmts, `69.57%` Branch, `68.47%` Funcs, `75.18%` Lines) |
+| Production builds | Passed | `Next.js 16.4.5` (`next build`): verified cleanly with CI browser E2E env (`ci.invalid.ci`) and standard CI env (`ci-publishable-key`) |
+| Production browser suite & visual check | Passed | `VIDELITY_E2E_PRODUCTION=1 npm run test:e2e`: **7/7 Chromium tests passed (5.4s)** across `api.spec.ts`, `auth-gate.spec.ts`, and `phase2-studio.spec.ts` (`390x844` mobile + `prefers-reduced-motion: reduce` drawer focus trap/Escape restore/zero horizontal overflow in `1.7s`, 5-tab keyboard nav in `725ms` with mocked cloud/daemon routes); inspected `1440x900` Welcome, `1440x900` Overview, and `390x844` mobile renders visually |
 
 ## UI/UX de-slop & clean-code modularization — 2026-12-04
 

@@ -55,7 +55,7 @@ VIDELITY_E2E_PRODUCTION=1 npm run test:e2e
 
 ## Documentation
 
-- [Documentation index](docs/README.md) · [Architecture](docs/architecture.md) · [Phase 2 specs](docs/development/01-PHASE2-ARCHITECTURE.md)
+- [Visual architecture & flows](docs/visual-architecture.md) · [Documentation index](docs/README.md) · [Architecture](docs/architecture.md) · [Phase 2 specs](docs/development/01-PHASE2-ARCHITECTURE.md)
 - [Environment setup](docs/environment.md) · [Supabase database](docs/database.md) · [API contracts](docs/api.md)
 - [ChatGPT companion](docs/companion.md) · [Local daemon guide](docs/development/03-PHASE2-DAEMON-AND-EDITOR-SPEC.md)
 - [Deployment runbook](docs/deployment.md) · [Testing strategy](docs/testing.md) · [Acceptance evidence](docs/acceptance.md)

@@ -17,6 +17,7 @@ The shape check never prints values. Use `npm run env:check -- --require-cloud` 
 | `NEXT_PUBLIC_APP_URL`                  | Auth redirects and deployment | `http://localhost:3000` locally; stable HTTPS origin after deployment | Public origin                            |
 | `SUPABASE_SECRET_KEY`                  | Companion server operations   | Supabase API Keys → Secret key                                        | Server only; privileged                  |
 | `GEMINI_API_KEY`                       | Optional Phase 2 Veo API      | Google AI Studio / Gemini API (leave blank to use Flow/Veo browser handoff without API billing) | Server only; optional                    |
+| `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` | Optional Google Search Console | Google Search Console HTML tag verification token (`content="..."` value) | Public verification token; optional      |
 
 Use the publishable key in the public variable and the secret key only in the server variable. The checker rejects an explicit `sb_secret_` key or a legacy JWT identifying itself as `service_role` in the public field. A secret accidentally exposed through a `NEXT_PUBLIC_` variable must be rotated, not merely renamed. This project does not need `OPENAI_API_KEY`, ChatGPT passwords/cookies, or Dreamina cookies. Google OAuth client credentials are configured inside Supabase's Google provider settings. For the optional Local Companion Daemon (`npm run daemon`), set `VIDELITY_APP_URL` or pass `--app-url=<origin>` alongside loopback defaults.
 

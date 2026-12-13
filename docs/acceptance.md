@@ -2,6 +2,14 @@
 
 > **Current Phase 2 status (2026-12-07):** `V2-01` through `V2-10`, the UI/UX de-slop modularization pass, and the red-and-dark theme with a continuously shifting center-top ambient aura are implemented and verified locally (`npm run lint -- --max-warnings 0`, `npm run typecheck`, 220 unit/PGlite/daemon tests, Turbopack production builds with both CI keys, and 7/7 Chromium E2E tests including desktop and `390x844` reduced-motion mobile/keyboard suites). Hosted Supabase project `videlity` (`mrvlgbzsfzecgjmmldfi`) migrations and live Vercel production deployment (`https://videlity.vercel.app`) are active on `main`.
 
+## SEO & Search Engine Indexability — 2026-12-13
+
+| Check | Result | Evidence / scope |
+| --- | --- | --- |
+| Indexable metadata, robots, sitemap & OG image | Completed locally | Replaced root `noindex, nofollow` in `src/app/layout.tsx` with `index: true, follow: true`, `metadataBase`, canonical `/`, OpenGraph, Twitter summary card, optional `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`, and `WebSite`/`SoftwareApplication` JSON-LD via `src/lib/seo.ts`; added `src/app/robots.ts`, `src/app/sitemap.ts`, `src/app/manifest.ts`, `src/app/opengraph-image.tsx`, and `X-Robots-Tag: noindex, nofollow` on `/api/*`, `/auth/*`, and `/connect/*` in `next.config.ts` |
+| Strict lint, typecheck & unit tests | Passed | `npm run lint -- --max-warnings 0`, `npm run typecheck`, and `npm run test:coverage`: **27/27 files, 223/223 tests** (including 3 new tests in `src/lib/seo.test.ts`) |
+| Production build & browser suite | Passed | `Next.js 16.4.5` (`next build`, 13/13 static pages including `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest`, `/opengraph-image`) and `VIDELITY_E2E_PRODUCTION=1 npm run test:e2e`: **8/8 Chromium tests passed (6.5s)** including landing SEO metadata, `/robots.txt`, `/sitemap.xml`, and `/api/health` `X-Robots-Tag: noindex, nofollow` |
+
 ## Visual architecture & flow diagrams — 2026-12-07
 
 | Check | Result | Evidence / scope |

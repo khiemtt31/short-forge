@@ -213,3 +213,12 @@ Deployment is **not yet verified**. The owner has not supplied/configured produc
 - The environment guard validates production-specific file priority and variable expansion before compilation, rejects misplaced privileged public keys without printing values, and requires cloud configuration for production builds.
 - `npm audit` reports zero known vulnerabilities for the installed lockfile. GitHub Actions references are pinned to verified v7 commit hashes; hosted workflow execution is still unverified.
 - The companion package requires a real reachable HTTPS deployment and verified OAuth discovery before packaging. No placeholder package was uploaded or installed.
+
+## Simplified UI, forced-click onboarding, and Google Flow / Flow Music (2026-12-19)
+
+- Removed search inputs, dropdown filters, bin-chip strips, and run status segmented filters from `Ideas`, `Edit Hub`, `Resources`, and `Production`.
+- Replaced verbose section subtitles, cheesy headings, and redundant callout banners with concise titles and accessible hover/focus/tap `HelpTip` tooltips across Overview, Ideas, Edit Hub, Resources, Characters, Templates, Production, Settings, and Episode Editor tabs.
+- Added an interactive, action-gated 6-step onboarding tutorial (`OnboardingTour`) that spotlights each real control, blocks clicks outside the active target (pulsing the highlight ring), portals cleanly above open `<dialog>` modals, auto-launches once for empty workspaces, supports skipping/local persistence, and can be replayed from the topbar compass button.
+- Connected **Google Flow / Veo** (`https://flow.google`) and **Google Flow Music / Lyria** (`https://flowmusic.google`) cleanly via sidebar quick links, Settings setup sections, copyable prompt packs, per-episode `musicCues`, Rough cut audio-track handoff, and an optional server-only `POST /api/ai/lyria` route returning `503 LYRIA_API_UNCONFIGURED` when `GEMINI_API_KEY` is absent (no cookies, embedded consumer sessions, or fabricated outputs).
+- **Verified locally:** `npm run lint` passed, `npm run typecheck` passed, `npm test` passed (`28` files, `229` tests including `POST /api/ai/lyria` and `MusicCuesSection`), `npm run build` passed, and `npm run test:e2e` passed (`9` Playwright tests including Edit Hub hover tooltip, removed filters, 390px reduced-motion mobile checks, and the full 6-step forced-click onboarding flow).
+- **Still pending live credentials:** Real billed `GEMINI_API_KEY` calls against Google Veo and Lyria APIs, plus owner-authenticated Google Flow / Flow Music sessions.

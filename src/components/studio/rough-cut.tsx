@@ -366,7 +366,7 @@ export function RoughCutEditor({
     <div className="rough-cut">
       <SectionHeading
         title="Rough-cut timeline & CapCut handoff"
-        description="Map takes, B-roll, overlays, audio stems, and captions non-destructively onto your storyboard without touching your script."
+        info="Map takes, B-roll, overlays, audio stems, and captions non-destructively onto your storyboard."
         action={
           <Button
             variant="secondary"
@@ -405,7 +405,7 @@ export function RoughCutEditor({
       <div className="form-section">
         <SectionHeading
           title="Captions & SRT cues"
-          description="Edit timed English caption cues or seed them straight from your storyboard dialogue."
+          info="Edit timed English caption cues or seed them straight from your storyboard dialogue."
           action={
             <div className="button-row">
               <Button
@@ -793,7 +793,7 @@ function CapCutExportSection({
     <div className="form-section">
       <SectionHeading
         title="Export CapCut package"
-        description="Download CapCut manifest, SRT subtitles, and EDL interchange in-browser anytime, or write a structured media bundle to disk via the daemon."
+        info="Download CapCut manifest, SRT subtitles, and EDL interchange in-browser anytime, or write a structured media bundle to disk via the daemon."
       />
       <div className="rough-cut-export-grid">
         <div className="rough-cut-export-card">

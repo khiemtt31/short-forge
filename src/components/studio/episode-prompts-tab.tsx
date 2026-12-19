@@ -1,10 +1,11 @@
 "use client";
 
-import { Copy, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Copy, Plus, Trash2 } from "lucide-react";
 import type {
   AiScene,
   AiTake,
   Episode,
+  MusicCue,
   RoughCutClip,
   Workspace,
 } from "@/lib/domain";
@@ -15,6 +16,7 @@ import {
   removeItemWithConfirm,
   updateItemById,
 } from "./list-utils";
+import { MusicCuesSection } from "./music-panel";
 import { Button, Field, SectionHeading, copyText, type Notify } from "./ui";
 
 function buildRoughCutClipFromTake(
@@ -111,27 +113,51 @@ export function EpisodePromptsTab({
     notify(`Added “${clip.label}” to the Rough cut & CapCut timeline.`);
   };
 
+  const handleSendMusicCueToRoughCut = (cue: MusicCue) => {
+    const existing = draft.roughCut ?? { clips: [], captions: [] };
+    const linkedResource = cue.resourceId
+      ? workspace.resources.find((resource) => resource.id === cue.resourceId)
+      : undefined;
+    const localRelativePath =
+      cue.localRelativePath || linkedResource?.localRelativePath;
+    const durationMs = clampRoughCutDurationMs(
+      linkedResource?.durationMs,
+      Math.round((cue.targetDurationSec ?? 15) * 1000),
+    );
+    const clip: RoughCutClip = {
+      id: crypto.randomUUID(),
+      label: cue.label.slice(0, 120),
+      track: "audio",
+      ...(cue.resourceId ? { resourceId: cue.resourceId } : {}),
+      ...(localRelativePath ? { localRelativePath } : {}),
+      inMs: 0,
+      outMs: Math.max(1000, durationMs),
+      timelineStartMs: nextTrackStartMs(existing.clips, "audio"),
+      volume: 0.7,
+    };
+    onPatch({
+      roughCut: {
+        ...existing,
+        clips: [...existing.clips, clip],
+        updatedAt: new Date().toISOString(),
+      },
+    });
+    notify(`Added “${clip.label}” to the audio track.`);
+  };
+
   const showLongFormPrompts =
     draft.format === "long_form" || draft.dreamina.segments.length > 0;
 
   return (
     <>
       <SectionHeading
-        title="Ready for the first frame."
-        description={
+        title="Prompts"
+        info={
           draft.format === "short"
-            ? "Two connected 10-second parts. One consistent visual world."
-            : "Plan the shots and scenes for a longer story. Generation remains a separate, creator-approved workflow."
+            ? "Two connected 10-second Dreamina parts run inside your separately authorized ChatGPT session."
+            : "Plan shots and scenes for a longer story. Generation remains a separate, creator-approved workflow."
         }
       />
-      <div className="info-callout">
-        <Sparkles size={19} />
-        <p>
-          These prompts are saved in Videlity. Generation runs through Dreamina
-          in your separately authorized ChatGPT session. Your existing Dreamina
-          access and credits apply there.
-        </p>
-      </div>
 
       {draft.format === "short" ? (
         <ShortPrompts
@@ -156,10 +182,10 @@ export function EpisodePromptsTab({
         <div className="form-section">
           <SectionHeading
             title="Long-form scene prompts"
-            description={
+            info={
               draft.format === "long_form"
-                ? "Add at least one named scene and fill every scene prompt before production. Plan clip lengths, 16:9 framing, continuity, and assembly in each prompt."
-                : "These scene prompts are preserved. Shorts use Part 1 and Part 2 for readiness."
+                ? "Add at least one named scene and fill every scene prompt before production."
+                : "Preserved from long-form. Shorts use Part 1 and Part 2 for readiness."
             }
             action={
               <Button
@@ -252,6 +278,16 @@ export function EpisodePromptsTab({
           onPatch({ aiScenes: aiScenes.length ? aiScenes : undefined })
         }
         onSendTakeToRoughCut={handleSendTakeToRoughCut}
+      />
+
+      <MusicCuesSection
+        episode={draft}
+        workspace={workspace}
+        notify={notify}
+        onChange={(musicCues) =>
+          onPatch({ musicCues: musicCues.length ? musicCues : undefined })
+        }
+        onSendCueToRoughCut={handleSendMusicCueToRoughCut}
       />
     </>
   );

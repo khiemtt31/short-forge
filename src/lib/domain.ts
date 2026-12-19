@@ -79,6 +79,17 @@ export const aiProviders = [
   "gemini_api",
 ] as const;
 export type AiProvider = (typeof aiProviders)[number];
+export const musicProviders = [
+  "google_flow_music",
+  "lyria_api",
+] as const;
+export type MusicProvider = (typeof musicProviders)[number];
+export const lyriaModels = [
+  "lyria-3-clip-preview",
+  "lyria-3.5",
+  "lyria-4",
+] as const;
+export type LyriaModel = (typeof lyriaModels)[number];
 
 const id = z.string().uuid();
 const shortText = z.string().trim().max(500);
@@ -277,6 +288,19 @@ export const aiSceneSchema = z
       });
   });
 
+export const musicCueSchema = z.object({
+  id,
+  label: z.string().trim().min(1).max(120),
+  provider: z.enum(musicProviders),
+  prompt: text,
+  mood: z.string().max(200).optional(),
+  targetDurationSec: z.number().min(5).max(300).optional(),
+  resourceId: id.optional(),
+  localRelativePath: localRelativePathSchema.optional(),
+  externalUrl: optionalUrl.optional(),
+  notes: z.string().max(2000).default(""),
+});
+
 export const episodeSchema = z
   .object({
     id,
@@ -314,6 +338,7 @@ export const episodeSchema = z
     }),
     roughCut: roughCutSchema.optional(),
     aiScenes: z.array(aiSceneSchema).max(200).optional(),
+    musicCues: z.array(musicCueSchema).max(100).optional(),
     checklist: z.array(checklistSchema).max(50),
     publishing: z.object({
       title: shortText,
@@ -406,6 +431,15 @@ export const episodeSchema = z
           path: ["aiScenes"],
         });
     }
+    if (episode.musicCues) {
+      const cueIds = episode.musicCues.map((cue) => cue.id);
+      if (new Set(cueIds).size !== cueIds.length)
+        ctx.addIssue({
+          code: "custom",
+          message: "Duplicate music cue identifiers.",
+          path: ["musicCues"],
+        });
+    }
     if (episode.status === "published" && !episode.publishing.publishedUrl)
       ctx.addIssue({
         code: "custom",
@@ -462,6 +496,16 @@ function validateEpisodeResourceRefs(
       code: "custom",
       message: "AI scene references a missing resource.",
       path: [...pathPrefix, "aiScenes"],
+    });
+  if (
+    episode.musicCues?.some(
+      (cue) => cue.resourceId && !resources.has(cue.resourceId),
+    )
+  )
+    ctx.addIssue({
+      code: "custom",
+      message: "Music cue references a missing resource.",
+      path: [...pathPrefix, "musicCues"],
     });
 }
 
@@ -571,6 +615,7 @@ export type RoughCutClip = z.infer<typeof roughCutClipSchema>;
 export type RoughCutCaption = z.infer<typeof roughCutCaptionSchema>;
 export type AiScene = z.infer<typeof aiSceneSchema>;
 export type AiTake = z.infer<typeof aiTakeSchema>;
+export type MusicCue = z.infer<typeof musicCueSchema>;
 export type EpisodeTemplate = z.infer<typeof templateSchema>;
 export type ProductionRun = z.infer<typeof productionRunSchema>;
 export type RunResult = z.infer<typeof runResultSchema>;
@@ -842,6 +887,44 @@ export function buildGoogleFlowPromptPack(
       ? `## Global Negative Constraints\n${episode.dreamina.negativePrompt}`
       : "",
     "## Session Boundary\nRun these prompts in your separately authorized Google Flow / Veo browser session (or optional server-configured Gemini API). Download generated MP4 takes into your local episode takes folder and link them back in Videlity.",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+export function buildGoogleFlowMusicPromptPack(
+  episode: Episode,
+  workspace: Workspace,
+): string {
+  const cues = episode.musicCues ?? [];
+  const audioBeats = episode.beats.filter((beat) => beat.audio.trim().length > 0);
+  const cueLines =
+    cues.length > 0
+      ? cues.map((cue, index) =>
+          [
+            `### Cue ${index + 1}: ${cue.label} [${cue.provider}]`,
+            `Target Duration: ${cue.targetDurationSec ?? Math.min(30, episode.durationSeconds)}s`,
+            cue.mood ? `Mood: ${cue.mood}` : "",
+            `Prompt: ${cue.prompt || "(empty)"}`,
+            cue.notes ? `Notes: ${cue.notes}` : "",
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        )
+      : audioBeats.length > 0
+        ? audioBeats.map(
+            (beat, index) =>
+              `### Beat ${index + 1}: ${beat.label} (${beat.start}–${beat.end}s)\nAudio Note: ${beat.audio}`,
+          )
+        : [
+            `### Cue 1: Main underscore\nTarget Duration: ${Math.min(60, episode.durationSeconds)}s\nPrompt: Instrumental background music matching "${episode.title}" (${videoFormatSettings[episode.format].label}).`,
+          ];
+  return [
+    `# Google Flow Music / Lyria Prompt Pack — ${episode.title}`,
+    `Channel: ${workspace.channel.name} | Format: ${videoFormatSettings[episode.format].label} (${episode.durationSeconds}s target)`,
+    episode.hook ? `Hook energy: ${episode.hook}` : "",
+    `## Music Cues\n${cueLines.join("\n\n")}`,
+    "## Session Boundary\nGenerate tracks in your authorized Google Flow Music session (https://flowmusic.google) or via an optional server-side GEMINI_API_KEY (Lyria API). Save exported MP3/WAV files into episodes/<id>/music/ or link them in Videlity.",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -1190,6 +1273,16 @@ function stripResourceFromEpisode(episode: Episode, resourceId: string): Episode
               return rest;
             }),
           })),
+        }
+      : {}),
+    ...(episode.musicCues
+      ? {
+          musicCues: episode.musicCues.map((cue) => {
+            if (cue.resourceId !== resourceId) return cue;
+            const rest = { ...cue };
+            delete rest.resourceId;
+            return rest;
+          }),
         }
       : {}),
   };

@@ -1,12 +1,10 @@
 "use client";
 
-import { ArrowRight, Copy, Plus, Search, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowRight, Copy, Plus, Trash2 } from "lucide-react";
+import { useMemo } from "react";
 import { useStudio } from "@/lib/client/studio-provider";
 import {
   createEpisode,
-  episodeStatuses,
-  videoFormats,
   videoFormatSettings,
   type Character,
   type Episode,
@@ -15,11 +13,10 @@ import { removeItemWithConfirm } from "./list-utils";
 import {
   Button,
   EmptyState,
-  SelectField,
+  HelpTip,
   Status,
   errorText,
   formatDuration,
-  humanize,
   type Notify,
 } from "./ui";
 
@@ -35,33 +32,14 @@ export function Ideas({
   notify: Notify;
 }) {
   const { workspace, updateWorkspace, runs, isSaving } = useStudio();
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("all");
-  const [topic, setTopic] = useState("all");
-  const [format, setFormat] = useState("all");
 
-  const topics = useMemo(
+  const episodes = useMemo(
     () =>
-      Array.from(new Set(workspace.episodes.map((item) => item.topic))).filter(
-        Boolean,
+      [...workspace.episodes].sort((a, b) =>
+        b.updatedAt.localeCompare(a.updatedAt),
       ),
     [workspace.episodes],
   );
-
-  const episodes = useMemo(() => {
-    const normalizedQuery = query.toLowerCase();
-    return [...workspace.episodes]
-      .filter(
-        (episode) =>
-          (status === "all" || episode.status === status) &&
-          (topic === "all" || episode.topic === topic) &&
-          (format === "all" || episode.format === format) &&
-          `${episode.title} ${episode.topic} ${episode.concept} ${episode.hook}`
-            .toLowerCase()
-            .includes(normalizedQuery),
-      )
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }, [format, query, status, topic, workspace.episodes]);
 
   const duplicate = async (episode: Episode) => {
     const copy = createEpisode(`${episode.title} (copy)`, episode);
@@ -104,62 +82,24 @@ export function Ideas({
     }
   };
 
-  const hasFilters =
-    Boolean(query) || status !== "all" || topic !== "all" || format !== "all";
-
   return (
     <>
       <div className="page-heading">
-        <div>
-          <h1>
-            Ideas in <em>motion.</em>
-          </h1>
-          <p>
-            Collect the sparks. Shape the story. Make something worth watching.
-          </p>
+        <div className="heading-with-tip">
+          <h1>Ideas</h1>
+          <HelpTip
+            label="About Ideas"
+            text="All Shorts (9:16) and long-form (16:9) drafts sorted by most recently updated."
+          />
+          <span className="result-count tabular-nums">{episodes.length}</span>
         </div>
-        <Button className="accent-button" onPress={onNew}>
+        <Button
+          className="accent-button"
+          data-tour="new-idea-button"
+          onPress={onNew}
+        >
           <Plus size={17} /> New idea
         </Button>
-      </div>
-
-      <div className="filter-bar">
-        <div className="search-field">
-          <Search size={17} />
-          <input
-            aria-label="Search episodes"
-            placeholder="Search ideas, topics, and hooks…"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
-        <SelectField label="Status" value={status} onChange={setStatus}>
-          <option value="all">All statuses</option>
-          {episodeStatuses.map((value) => (
-            <option key={value} value={value}>
-              {humanize(value)}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField label="Topic" value={topic} onChange={setTopic}>
-          <option value="all">All topics</option>
-          {topics.map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField label="Format" value={format} onChange={setFormat}>
-          <option value="all">All formats</option>
-          {videoFormats.map((value) => (
-            <option key={value} value={value}>
-              {videoFormatSettings[value].label}
-            </option>
-          ))}
-        </SelectField>
-        <span className="result-count">
-          {episodes.length} episode{episodes.length === 1 ? "" : "s"}
-        </span>
       </div>
 
       {episodes.length ? (
@@ -179,16 +119,8 @@ export function Ideas({
         </div>
       ) : (
         <EmptyState
-          title={
-            hasFilters
-              ? "No ideas match just yet"
-              : "A blank page. So much possibility."
-          }
-          description={
-            hasFilters
-              ? "Try another search or loosen your filters."
-              : "Start with a strange question or a fact you can’t stop thinking about."
-          }
+          title="No ideas yet"
+          description="Create your first Short or long-form episode."
           action={
             <Button variant="secondary" onPress={onNew}>
               <Plus size={16} /> Add an idea

@@ -386,9 +386,17 @@ export function AiScenesSection({
     <div className="form-section ai-takes">
       <SectionHeading
         title="AI Scenes & Google Flow / Veo Takes"
-        description="Plan unified scenes for Dreamina, your authorized Google Flow / Veo browser session, or an optional server-side GEMINI_API_KEY, and compare multiple takes per scene."
+        info="Plan unified scenes for Dreamina, your authorized Google Flow / Veo session (flow.google), or an optional server-side GEMINI_API_KEY, and compare multiple takes per scene."
         action={
           <div className="button-row">
+            <a
+              className="button button-sm button-ghost"
+              href="https://flow.google"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open Flow <ExternalLink size={14} />
+            </a>
             <Button
               variant="secondary"
               size="sm"

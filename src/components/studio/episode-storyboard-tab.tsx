@@ -106,8 +106,8 @@ export function EpisodeStoryboardTab({
   return (
     <>
       <SectionHeading
-        title="Give the idea a rhythm."
-        description="Write what we see, what we hear, and exactly when it happens."
+        title="Storyboard"
+        info="Write what we see, what we hear, and exactly when it happens."
         action={
           <Button
             variant="secondary"
@@ -230,8 +230,8 @@ export function EpisodeStoryboardTab({
 
       <div className="form-section">
         <SectionHeading
-          title="Assembly checklist"
-          description="The little things make the final cut feel right."
+          title="Checklist"
+          info="Track final assembly tasks before publishing."
         />
         {draft.checklist.map((item) => (
           <Checkbox

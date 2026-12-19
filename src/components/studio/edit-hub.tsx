@@ -15,12 +15,11 @@ import {
   Plus,
   RefreshCw,
   Scissors,
-  Search,
   Server,
   Square,
 } from "lucide-react";
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   DaemonJob,
   DaemonMediaFile,
@@ -52,6 +51,7 @@ import {
   Dialog,
   EmptyState,
   ErrorMessage,
+  HelpTip,
   SectionHeading,
   SelectField,
   errorText,
@@ -257,10 +257,6 @@ export function EditHub({
     isSaving,
   } = useStudio();
 
-  const [query, setQuery] = useState("");
-  const [binFilter, setBinFilter] = useState<string>("all");
-  const [scopeFilter, setScopeFilter] = useState<string>("all");
-  const [tierFilter, setTierFilter] = useState<string>("all");
   const [targetEpisodeId, setTargetEpisodeId] = useState<string>(
     () => workspace.episodes[0]?.id ?? "",
   );
@@ -409,50 +405,7 @@ export function EditHub({
     };
   }, [activeProxyJobId, activeProxyRelativePath]);
 
-  const binCounts = useMemo(() => {
-    const counts = new Map<BinCategory, number>();
-    for (const bin of binCategories) counts.set(bin, 0);
-    for (const resource of workspace.resources) {
-      const bin = getResourceBinCategory(resource);
-      counts.set(bin, (counts.get(bin) ?? 0) + 1);
-    }
-    return counts;
-  }, [workspace.resources]);
-
-  const filteredResources = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
-    return workspace.resources.filter((resource) => {
-      const bin = getResourceBinCategory(resource);
-      const scope = getResourceFormatScope(resource);
-      const tiers = storageTiers(resource);
-      if (binFilter !== "all" && bin !== binFilter) return false;
-      if (
-        scopeFilter !== "all" &&
-        !(scopeFilter === "both"
-          ? scope === "both"
-          : scope === scopeFilter || scope === "both")
-      )
-        return false;
-      if (
-        tierFilter !== "all" &&
-        !tiers.includes(tierFilter as "local" | "cloud" | "external")
-      )
-        return false;
-      if (!normalizedQuery) return true;
-      const haystack = [
-        resource.title,
-        resource.notes,
-        resource.filename ?? "",
-        resource.localRelativePath ?? "",
-        resource.resolution ?? "",
-        binLabels[bin],
-        ...resource.tags,
-      ]
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(normalizedQuery);
-    });
-  }, [binFilter, query, scopeFilter, tierFilter, workspace.resources]);
+  const resources = workspace.resources;
 
   const handleIndexFile = async (file: DaemonMediaFile) => {
     setIndexingPath(file.relativePath);
@@ -577,14 +530,13 @@ export function EditHub({
   return (
     <div className="edit-hub">
       <div className="page-heading">
-        <div>
-          <h1>
-            Centralized <em>Edit Hub.</em>
-          </h1>
-          <p>
-            Browse B-roll, SFX, music beds, overlays, hooks, character refs, and
-            AI takes across 9:16 Shorts and 16:9 long-form episodes.
-          </p>
+        <div className="heading-with-tip">
+          <h1>Edit Hub</h1>
+          <HelpTip
+            label="About Edit Hub"
+            text="Cross-format B-roll, SFX, music, overlays, hooks, character refs, and AI takes reusable across 9:16 Shorts and 16:9 long-form episodes."
+          />
+          <span className="result-count tabular-nums">{resources.length}</span>
         </div>
         <div className="edit-hub-target">
           <SelectField
@@ -604,84 +556,6 @@ export function EditHub({
             )}
           </SelectField>
         </div>
-      </div>
-
-      <div
-        className="bin-chip-strip"
-        role="group"
-        aria-label="Filter by edit bin"
-      >
-        <button
-          type="button"
-          className={`bin-chip ${binFilter === "all" ? "active" : ""}`}
-          aria-pressed={binFilter === "all"}
-          onClick={() => setBinFilter("all")}
-        >
-          <span>All bins</span>
-          <strong>{workspace.resources.length}</strong>
-        </button>
-        {binCategories.map((bin) => (
-          <button
-            key={bin}
-            type="button"
-            className={`bin-chip ${binFilter === bin ? "active" : ""}`}
-            aria-pressed={binFilter === bin}
-            onClick={() => setBinFilter(bin)}
-          >
-            <span>{binLabels[bin]}</span>
-            <strong>{binCounts.get(bin) ?? 0}</strong>
-          </button>
-        ))}
-      </div>
-
-      <div className="filter-bar">
-        <div className="search-field">
-          <Search size={17} />
-          <input
-            aria-label="Search edit hub assets"
-            placeholder="Search B-roll, SFX, tags, resolution, or local path…"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
-        <SelectField
-          label="Bin category"
-          value={binFilter}
-          onChange={setBinFilter}
-        >
-          <option value="all">All bins</option>
-          {binCategories.map((bin) => (
-            <option key={bin} value={bin}>
-              {binLabels[bin]}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField
-          label="Format scope"
-          value={scopeFilter}
-          onChange={setScopeFilter}
-        >
-          <option value="all">All formats</option>
-          {formatScopes.map((scope) => (
-            <option key={scope} value={scope}>
-              {scopeLabels[scope]}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField
-          label="Storage tier"
-          value={tierFilter}
-          onChange={setTierFilter}
-        >
-          <option value="all">All storage tiers</option>
-          <option value="local">Local daemon disk</option>
-          <option value="cloud">Supabase Storage (&lt;= 100 MB)</option>
-          <option value="external">External HTTPS link</option>
-        </SelectField>
-        <span className="result-count">
-          {filteredResources.length} asset
-          {filteredResources.length === 1 ? "" : "s"}
-        </span>
       </div>
 
       <DaemonMediaPanel
@@ -719,9 +593,9 @@ export function EditHub({
         }}
       />
 
-      {filteredResources.length ? (
+      {resources.length ? (
         <div className="edit-hub-grid">
-          {filteredResources.map((resource) => (
+          {resources.map((resource) => (
             <EditHubCard
               key={resource.id}
               resource={resource}
@@ -743,8 +617,8 @@ export function EditHub({
         </div>
       ) : (
         <EmptyState
-          title="No Edit Hub assets match these filters"
-          description="Index local daemon media above, upload assets in the Resource library, or loosen your bin, format, or storage filters."
+          title="No assets yet"
+          description="Index local daemon media above or add items in Resources."
         />
       )}
 

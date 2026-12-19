@@ -60,8 +60,8 @@ export function EpisodeBriefTab({
   return (
     <>
       <SectionHeading
-        title="The spark & the story"
-        description="One clear concept. A hook that makes people stay. An ending they won’t see coming."
+        title="Brief"
+        info="One clear concept, a strong opening hook, and an unexpected twist."
       />
       <div className="form-grid">
         <Field
@@ -160,8 +160,8 @@ export function EpisodeBriefTab({
 
       <div className="form-section">
         <SectionHeading
-          title="Pick your cast"
-          description="Their reference notes will travel with the production brief."
+          title="Cast"
+          info="Their reference notes travel with the production brief."
         />
         <div className="cast-picker">
           {workspace.characters.map((character) => (
@@ -192,8 +192,8 @@ export function EpisodeBriefTab({
 
       <div className="form-section">
         <SectionHeading
-          title="Keep the facts straight"
-          description="Comedy can be absurd. The knowledge should be accurate."
+          title="Facts"
+          info="Verify every educational claim against a linked HTTPS source before production."
           action={
             <Button
               variant="secondary"
@@ -268,8 +268,8 @@ export function EpisodeBriefTab({
 
       <div className="form-section">
         <SectionHeading
-          title="Resources for this episode"
-          description="Attach references, voices, music, or your existing outro."
+          title="Resources"
+          info="Attach references, voices, music, or your existing outro."
         />
         {workspace.resources.length ? (
           <div className="resource-checklist">
@@ -315,8 +315,8 @@ export function EpisodePublishingTab({
   return (
     <>
       <SectionHeading
-        title="Give it a good send-off."
-        description="Prepare your metadata here. Publishing stays under your control."
+        title="Publishing"
+        info="Prepare metadata here. Publishing stays under your control."
       />
       <Field
         label="YouTube title"
@@ -369,8 +369,8 @@ export function EpisodePublishingTab({
       </div>
       <div className="form-section">
         <SectionHeading
-          title="Learn from what lands."
-          description="Record actual channel metrics. No estimates or sample performance."
+          title="Metrics"
+          info="Record actual channel metrics manually. No estimates or sample performance."
         />
         <div className="form-grid three-columns">
           <Field

@@ -61,7 +61,7 @@ export function ChannelProfileSection({
     <section className="settings-section">
       <SectionHeading
         title="Channel profile"
-        description="Shared context included in every production brief."
+        info="Shared context included in every production brief."
       />
       <div className="form-grid">
         <Field
@@ -235,7 +235,7 @@ function CompanionConnections({ notify }: { notify: Notify }) {
     <div className="form-section companion-connections">
       <SectionHeading
         title="Authorized companions"
-        description="Manage apps permitted to access this workspace. Authorization does not imply an active ChatGPT or Dreamina browser session."
+        info="Manage apps permitted to access this workspace. Authorization does not imply an active ChatGPT or Dreamina browser session."
         action={
           <Button
             variant="ghost"
@@ -305,7 +305,7 @@ export function CompanionSetupSection({
     <section className="settings-section" id="companion-setup">
       <SectionHeading
         title="ChatGPT Plus companion"
-        description="Connect Videlity as a custom MCP tool inside your own ChatGPT Plus session without a separately billed OpenAI API key."
+        info="Connect Videlity as a custom MCP tool inside your own ChatGPT Plus session without a separately billed OpenAI API key."
       />
       <div className="copy-code">
         <code>{mcpUrl}</code>
@@ -403,13 +403,13 @@ export function GoogleFlowSection() {
   return (
     <section className="settings-section" id="google-flow-setup">
       <SectionHeading
-        title="Google Flow / Veo workflow"
-        description="Use copyable scene prompt packs in your authorized Google Flow session, or enable an optional server-side GEMINI_API_KEY."
+        title="Google Flow / Veo"
+        info="Use copyable scene prompt packs in your authorized Google Flow session, or enable an optional server-side GEMINI_API_KEY for POST /api/ai/veo."
       />
       <div className="button-row">
         <a
           className="button accent-button"
-          href="https://labs.google/fx/tools/flow"
+          href="https://flow.google"
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -421,13 +421,12 @@ export function GoogleFlowSection() {
           target="_blank"
           rel="noopener noreferrer"
         >
-          Official Gemini Veo API docs{" "}
-          <ArrowRight size={14} aria-hidden="true" />
+          Veo API docs <ArrowRight size={14} aria-hidden="true" />
         </a>
       </div>
 
       <details className="sf-details">
-        <summary>3-step handoff &amp; optional API configuration</summary>
+        <summary>Setup &amp; session boundary</summary>
         <div className="sf-details-body">
           <p className="field-hint">
             Consumer Google subscriptions do not include free programmatic
@@ -476,6 +475,82 @@ export function GoogleFlowSection() {
   );
 }
 
+export function GoogleFlowMusicSection() {
+  return (
+    <section className="settings-section" id="google-flow-music-setup">
+      <SectionHeading
+        title="Google Flow Music / Lyria"
+        info="Generate music beds and hooks in your authorized Google Flow Music session (flowmusic.google), or enable an optional server-side GEMINI_API_KEY for POST /api/ai/lyria."
+      />
+      <div className="button-row">
+        <a
+          className="button accent-button"
+          href="https://flowmusic.google"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open Google Flow Music <ExternalLink size={15} aria-hidden="true" />
+        </a>
+        <a
+          className="text-link"
+          href="https://ai.google.dev/gemini-api/docs/music-generation"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Lyria API docs <ArrowRight size={14} aria-hidden="true" />
+        </a>
+      </div>
+
+      <details className="sf-details">
+        <summary>Setup &amp; session boundary</summary>
+        <div className="sf-details-body">
+          <p className="field-hint">
+            Videlity never embeds Google Flow Music, scrapes cookies, or
+            bypasses sign-in gates. Use the copyable prompt pack inside your own
+            Google session or configure a billed server-side{" "}
+            <code>GEMINI_API_KEY</code> for <code>POST /api/ai/lyria</code>.
+          </p>
+          <ol className="setup-steps">
+            <li>
+              <span>01</span>
+              <div>
+                <strong>Plan music cues in the episode studio</strong>
+                <p>
+                  Open an episode → <strong>Dreamina prompts</strong> →{" "}
+                  <strong>Google Flow Music / Lyria</strong>, add cues, and copy
+                  the music prompt pack.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span>02</span>
+              <div>
+                <strong>Generate &amp; save exported audio</strong>
+                <p>
+                  Run cues in Google Flow Music, save MP3/WAV exports into{" "}
+                  <code>episodes/&lt;id&gt;/music/</code> (or upload to
+                  Resources), and send cues to your Rough cut audio track.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span>03</span>
+              <div>
+                <strong>Optional server-side GEMINI_API_KEY</strong>
+                <p>
+                  When a paid <code>GEMINI_API_KEY</code> is set on the server,{" "}
+                  <code>POST /api/ai/lyria</code> calls Lyria models on{" "}
+                  <code>v1beta</code> for direct audio preview generation.
+                </p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </details>
+    </section>
+  );
+}
+
 export function HybridDaemonSection({
   daemon,
   syncStatus,
@@ -510,8 +585,8 @@ export function HybridDaemonSection({
   return (
     <section className="settings-section" id="hybrid-daemon-setup">
       <SectionHeading
-        title="Local Companion Daemon & cloud sync"
-        description="Keep drafts synced with OPFS/IndexedDB and pair your loopback daemon (127.0.0.1) for >100 MB media, FFmpeg proxies, and CapCut bundles."
+        title="Local daemon & cloud sync"
+        info="Keep drafts synced with OPFS/IndexedDB and pair your loopback daemon (127.0.0.1) for >100 MB media, FFmpeg proxies, and CapCut bundles."
       />
       <div className="daemon-status-strip">
         <div className="daemon-status-pills">
@@ -672,7 +747,7 @@ export function BackupSection({
     <section className="settings-section">
       <SectionHeading
         title="Workspace backup"
-        description="Export or restore the workspace records you own."
+        info="Export or restore the workspace records you own as versioned JSON. Stored media files and production history are separate."
       />
       <div className="backup-cards">
         <div>

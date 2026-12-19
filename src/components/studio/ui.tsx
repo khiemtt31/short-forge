@@ -1,11 +1,12 @@
 "use client";
 
 import { Button, Input, Label, TextArea, TextField } from "@heroui/react";
-import { Inbox, LoaderCircle, X } from "lucide-react";
+import { Inbox, Info, LoaderCircle, X } from "lucide-react";
 import {
   useEffect,
   useId,
   useRef,
+  useState,
   type InputHTMLAttributes,
   type ReactNode,
 } from "react";
@@ -198,22 +199,84 @@ export function EmptyState({
   );
 }
 
+export function HelpTip({
+  label,
+  text,
+}: {
+  label?: string;
+  text: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const tipId = useId();
+  const rootRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [open]);
+
+  return (
+    <span
+      ref={rootRef}
+      className="sf-helptip"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        className="sf-helptip-trigger"
+        aria-label={label || "More info"}
+        aria-expanded={open}
+        aria-describedby={open ? tipId : undefined}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <Info size={14} aria-hidden="true" />
+      </button>
+      {open && (
+        <span id={tipId} role="tooltip" className="sf-helptip-bubble">
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function SectionHeading({
   eyebrow,
   title,
   description,
+  info,
   action,
 }: {
   eyebrow?: string;
   title: string;
   description?: string;
+  info?: string;
   action?: ReactNode;
 }) {
   return (
     <div className="section-heading">
       <div>
         {eyebrow && <span className="eyebrow">{eyebrow}</span>}
-        <h2>{title}</h2>
+        <div className="heading-with-tip">
+          <h2>{title}</h2>
+          {info && <HelpTip label={`About ${title}`} text={info} />}
+        </div>
         {description && <p>{description}</p>}
       </div>
       {action}

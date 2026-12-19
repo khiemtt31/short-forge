@@ -137,16 +137,18 @@ describe("multi-format video editor", () => {
     expect(screen.getByText("● Unsaved changes")).toBeTruthy();
   });
 
-  it("filters ideas by actual format and displays their actual ratios and runtimes", () => {
+  it("renders all ideas without search or filters and displays their actual ratios and runtimes", () => {
     studio.workspace.episodes = [
       createEpisode("Vertical story"),
       createEpisode("Landscape story", undefined, "long_form"),
     ];
     render(<Ideas onNew={vi.fn()} onOpen={vi.fn()} notify={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText("Format"), { target: { value: "long_form" } });
-    expect(screen.queryByRole("button", { name: "Open Vertical story" })).toBeNull();
+    expect(screen.queryByLabelText("Search episodes")).toBeNull();
+    expect(screen.queryByLabelText("Format")).toBeNull();
+    expect(screen.queryByLabelText("Status")).toBeNull();
+    expect(screen.queryByLabelText("Topic")).toBeNull();
+    expect(screen.getByRole("button", { name: "Open Vertical story" }).textContent).toContain("9:16");
     expect(screen.getByRole("button", { name: "Open Landscape story" }).textContent).toContain("16:9");
-    expect(screen.getByText("1 episode")).toBeTruthy();
   });
 
   it("does not navigate away from newer edits made while a saved brief is queuing", async () => {

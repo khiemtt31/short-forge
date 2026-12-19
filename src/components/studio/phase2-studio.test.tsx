@@ -136,7 +136,7 @@ afterEach(() => {
 });
 
 describe("EditHub cross-format bins and daemon indexing", () => {
-  it("renders cross-format bins and filters by binCategory, formatScope, storage tier, and search", () => {
+  it("renders cross-format assets cleanly without search or filter controls", () => {
     const brollLocal = makeResource({
       title: "Jupiter Storm 4K",
       kind: "video",
@@ -189,73 +189,14 @@ describe("EditHub cross-format bins and daemon indexing", () => {
       />,
     );
 
-    const binStrip = screen.getByRole("group", { name: "Filter by edit bin" });
-    expect(within(binStrip).getByText("All bins")).toBeTruthy();
-    expect(within(binStrip).getByText("B-roll")).toBeTruthy();
-    expect(within(binStrip).getByText("SFX")).toBeTruthy();
-    expect(within(binStrip).getByText("Music")).toBeTruthy();
-    expect(within(binStrip).getByText("Overlays")).toBeTruthy();
-    expect(screen.getByText("4 assets")).toBeTruthy();
-
-    fireEvent.click(within(binStrip).getByRole("button", { name: /SFX/ }));
+    expect(screen.queryByRole("group", { name: "Filter by edit bin" })).toBeNull();
+    expect(screen.queryByLabelText("Search edit hub assets")).toBeNull();
+    expect(screen.queryByLabelText("Format scope")).toBeNull();
+    expect(screen.queryByLabelText("Storage tier")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Jupiter Storm 4K" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Sub-bass Whoosh" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Jupiter Storm 4K" })).toBeNull();
-    expect(screen.getByText("1 asset")).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText("Bin category"), {
-      target: { value: "all" },
-    });
-    expect(screen.getByText("4 assets")).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText("Format scope"), {
-      target: { value: "short" },
-    });
-    expect(screen.getByRole("heading", { name: "Sub-bass Whoosh" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Jupiter Storm 4K" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Ambient Orbit Bed" })).toBeNull();
-
-    fireEvent.change(screen.getByLabelText("Format scope"), {
-      target: { value: "long_form" },
-    });
-    expect(screen.getByRole("heading", { name: "Ambient Orbit Bed" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Jupiter Storm 4K" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Sub-bass Whoosh" })).toBeNull();
-
-    fireEvent.change(screen.getByLabelText("Format scope"), {
-      target: { value: "both" },
-    });
-    expect(screen.getByRole("heading", { name: "Jupiter Storm 4K" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "HUD Reticle Overlay" })).toBeTruthy();
-    expect(screen.getByText("2 assets")).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText("Format scope"), {
-      target: { value: "all" },
-    });
-    fireEvent.change(screen.getByLabelText("Storage tier"), {
-      target: { value: "local" },
-    });
-    expect(screen.getByRole("heading", { name: "Jupiter Storm 4K" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Sub-bass Whoosh" })).toBeNull();
-
-    fireEvent.change(screen.getByLabelText("Storage tier"), {
-      target: { value: "cloud" },
-    });
-    expect(screen.getByRole("heading", { name: "Sub-bass Whoosh" })).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText("Storage tier"), {
-      target: { value: "external" },
-    });
     expect(screen.getByRole("heading", { name: "Ambient Orbit Bed" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "HUD Reticle Overlay" })).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText("Storage tier"), {
-      target: { value: "all" },
-    });
-    fireEvent.change(screen.getByLabelText("Search edit hub assets"), {
-      target: { value: "Reticle" },
-    });
-    expect(screen.getByRole("heading", { name: "HUD Reticle Overlay" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Ambient Orbit Bed" })).toBeNull();
   });
 
   it("indexes a >100 MiB daemon file preserving exact bytes and attaches it to an episode rough cut", async () => {
@@ -908,5 +849,57 @@ describe("Unsaved modal draft close confirmation", () => {
     );
     expect(screen.getByText("All changes saved")).toBeTruthy();
     await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+  });
+
+  it("adds a Google Flow Music cue, sends it to the audio rough cut, and shows honest 503 Lyria API error", async () => {
+    const episode = createEpisode("Music Studio Episode");
+    studio.workspace = { ...createWorkspace(), episodes: [episode] };
+    const fetchMock = vi.fn(async () =>
+      Response.json(
+        {
+          error:
+            "Direct Lyria API is disabled because GEMINI_API_KEY is not configured. Use the authorized Google Flow Music browser handoff instead.",
+          code: "LYRIA_API_UNCONFIGURED",
+        },
+        { status: 503 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <EpisodeEditor
+        episode={episode}
+        onClose={vi.fn()}
+        onDirtyChange={vi.fn()}
+        notify={vi.fn()}
+        onProduction={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Dreamina prompts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add music cue" }));
+    fireEvent.change(screen.getByLabelText("Music cue 1 prompt"), {
+      target: { value: "Playful cosmic synth bed, 118 BPM, instrumental." },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Generate via Gemini Lyria API" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain(
+        "GEMINI_API_KEY is not configured",
+      ),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/ai/lyria",
+      expect.objectContaining({ method: "POST" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Send to rough cut" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Rough cut & CapCut" }));
+    expect((screen.getByLabelText("Clip 1 label") as HTMLInputElement).value).toBe(
+      "Music cue 1",
+    );
+    expect(
+      (screen.getByLabelText("Clip 1 track") as HTMLSelectElement).value,
+    ).toBe("audio");
   });
 });

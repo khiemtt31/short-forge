@@ -2,7 +2,6 @@
 
 import {
   ArrowLeft,
-  ArrowRight,
   CheckCircle2,
   Clapperboard,
   Copy,
@@ -273,6 +272,7 @@ export function EpisodeEditor({
               <button
                 id={`tab-${item.id}`}
                 role="tab"
+                data-tour={`episode-tab-${item.id}`}
                 aria-selected={tab === item.id}
                 aria-controls={`panel-${item.id}`}
                 className={tab === item.id ? "active" : ""}
@@ -436,25 +436,12 @@ function EpisodeAside({
               ? "Queuing…"
               : "Queue production"}
         </Button>
-        <span className="field-hint">
-          Queues a saved brief. Your ChatGPT companion performs the work in its
-          own session.
-        </span>
-      </section>
-
-      <section className="aside-note">
-        <Sparkles size={19} />
-        <h3>Still finding the story?</h3>
-        <p>
-          Take this work in progress into ChatGPT. Brainstorm before you commit
-          to production.
-        </p>
-        <button className="text-link" onClick={onOpenBrief}>
-          Preview handoff <ArrowRight size={14} />
-        </button>
       </section>
 
       <div className="aside-actions">
+        <Button variant="ghost" fullWidth onPress={onOpenBrief}>
+          <ExternalLink size={15} /> Preview handoff
+        </Button>
         <Button variant="ghost" fullWidth onPress={onOpenTemplate}>
           <Copy size={15} /> Save as template
         </Button>

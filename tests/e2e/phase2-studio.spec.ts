@@ -346,44 +346,33 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
     await page.getByRole("button", { name: "Pair daemon" }).click();
     await expect(page.locator(".sf-topbar").getByText("Daemon ready")).toBeVisible();
 
-    // Navigate to Edit Hub and verify cross-format bin filtering & daemon media scan/index.
+    // Navigate to Edit Hub and verify simplified UI (no search/filters) & daemon media scan/index.
     await page.getByRole("button", { name: "Edit hub" }).click();
     await expect(
-      page.getByRole("heading", { name: /Centralized Edit Hub/ }),
+      page.getByRole("heading", { name: "Edit Hub", exact: true }),
     ).toBeVisible();
 
-    const binGroup = page.getByRole("group", { name: "Filter by edit bin" });
-    await binGroup.getByRole("button", { name: /SFX/ }).click();
+    await expect(
+      page.getByRole("group", { name: "Filter by edit bin" }),
+    ).toHaveCount(0);
+    await expect(page.getByLabel("Search edit hub assets")).toHaveCount(0);
+    await expect(
+      page.getByLabel("Format scope", { exact: true }),
+    ).toHaveCount(0);
+    await expect(page.getByLabel("Storage tier")).toHaveCount(0);
     await expect(
       page.getByRole("heading", { name: "Cosmic Whoosh" }),
     ).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Orbit Ambient Bed" }),
-    ).toHaveCount(0);
-    await binGroup.getByRole("button", { name: /All bins/ }).click();
-
-    await page
-      .getByLabel("Format scope", { exact: true })
-      .selectOption("long_form");
-    await expect(
-      page.getByRole("heading", { name: "Orbit Ambient Bed" }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Cosmic Whoosh" }),
-    ).toHaveCount(0);
-    await page.getByLabel("Format scope", { exact: true }).selectOption("all");
-
-    await page.getByLabel("Storage tier").selectOption("cloud");
-    await expect(
-      page.getByRole("heading", { name: "Cosmic Whoosh" }),
-    ).toBeVisible();
-    await page.getByLabel("Storage tier").selectOption("all");
-
-    await page.getByLabel("Search edit hub assets").fill("Flyover");
     await expect(
       page.getByRole("heading", { name: "Mars Flyover Link" }),
     ).toBeVisible();
-    await page.getByLabel("Search edit hub assets").fill("");
+
+    // Verify hover tooltip opens on the page heading help trigger.
+    await page.getByRole("button", { name: "About Edit Hub" }).hover();
+    await expect(page.getByRole("tooltip")).toContainText("Cross-format");
 
     await expect(
       page.getByText("shared-bins/broll/mars-orbit-4k.mp4"),
@@ -419,7 +408,9 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
       "Wait, why is Mars pulling the moon?",
     );
 
-    await page.getByRole("button", { name: "Export CapCut package" }).click();
+    await page
+      .getByRole("button", { name: "Export CapCut package", exact: true })
+      .click();
     await expect(
       page.locator(".daemon-export-summary"),
     ).toContainText("exports/capcut/mars-gravity-oops");
@@ -558,7 +549,7 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
     await openDrawerButton.click();
     await sidebar.getByRole("button", { name: "Edit hub" }).click();
     await expect(
-      page.getByRole("heading", { name: /Centralized Edit Hub/ }),
+      page.getByRole("heading", { name: "Edit Hub", exact: true }),
     ).toBeVisible();
     await assertNoHorizontalOverflow("Edit hub");
 
@@ -575,7 +566,7 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
     // Check Settings at 390px.
     await openDrawerButton.click();
     await sidebar.getByRole("button", { name: "Channel & settings" }).click();
-    await expect(page.getByRole("heading", { name: /Your channel/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
     await assertNoHorizontalOverflow("Channel & settings");
   });
 
@@ -659,5 +650,50 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
     await briefDialog.getByRole("button", { name: "Close dialog" }).focus();
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog.sf-dialog[open]")).toHaveCount(0);
+  });
+
+  test("interactive forced-click onboarding tutorial guides creating and opening a new episode", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const emptyWorkspace = createWorkspace();
+    await installMockedCloudAndDaemon(page, emptyWorkspace);
+
+    await page.goto("/");
+    await expect(page.getByText("Step 1 / 6")).toBeVisible();
+    await expect(page.getByText("Click New idea to start a video.")).toBeVisible();
+
+    // Clicking outside the highlighted control must not dismiss or advance step 1.
+    await page.locator(".sf-tour-scrim").first().click({ force: true });
+    await expect(page.getByText("Step 1 / 6")).toBeVisible();
+
+    // Step 1 -> click New idea.
+    await page.getByRole("button", { name: "New idea" }).click();
+    await expect(page.getByText("Step 2 / 6")).toBeVisible();
+
+    // Step 2 -> type a working title, then click Next step.
+    await page.getByLabel("Working title").fill("My First Guided Short");
+    await page.getByRole("button", { name: "Next step" }).click();
+    await expect(page.getByText("Step 3 / 6")).toBeVisible();
+
+    // Step 3 -> click Create idea.
+    await page.getByRole("button", { name: "Create idea" }).click();
+    await expect(page.getByText("Step 4 / 6")).toBeVisible();
+
+    // Step 4 -> Storyboard tab.
+    await page.getByRole("tab", { name: "Storyboard" }).click();
+    await expect(page.getByText("Step 5 / 6")).toBeVisible();
+
+    // Step 5 -> Dreamina prompts tab (contains Google Flow & Google Flow Music).
+    await page.getByRole("tab", { name: "Dreamina prompts" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Google Flow Music / Lyria" }),
+    ).toBeVisible();
+    await expect(page.getByText("Step 6 / 6")).toBeVisible();
+
+    // Step 6 -> Rough cut & CapCut tab completes the tour.
+    await page.getByRole("tab", { name: "Rough cut & CapCut" }).click();
+    await expect(page.locator(".sf-tour-root")).toHaveCount(0);
+    await expect(page.getByText(/Tutorial complete/)).toBeVisible();
   });
 });

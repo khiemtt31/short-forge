@@ -9,6 +9,8 @@ import {
   Check,
   ChevronRight,
   Clapperboard,
+  Compass,
+  ExternalLink,
   FolderOpen,
   GitMerge,
   Layers,
@@ -16,11 +18,13 @@ import {
   Lightbulb,
   LogOut,
   Menu,
+  Music,
   Plus,
   Radio,
   RefreshCw,
   Server,
   Settings2,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -50,6 +54,12 @@ import { ConflictMergeDialog } from "./conflict-dialog";
 import { EditHub } from "./edit-hub";
 import { EpisodeEditor, Ideas } from "./episodes";
 import { Characters, Resources, Templates } from "./library";
+import {
+  OnboardingTour,
+  TOUR_STEPS,
+  hasCompletedOnboarding,
+  markOnboardingCompleted,
+} from "./onboarding-tour";
 import { Production, Settings } from "./production-settings";
 import {
   Button,
@@ -57,6 +67,7 @@ import {
   EmptyState,
   ErrorMessage,
   Field,
+  HelpTip,
   Loading,
   SectionHeading,
   SelectField,
@@ -196,6 +207,10 @@ function StudioApp() {
   const sidebarRef = useRef<HTMLElement>(null);
   const [newEpisode, setNewEpisode] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const [tourAutoCheckedFor, setTourAutoCheckedFor] = useState<string | null>(
+    null,
+  );
   const [toast, setToast] = useState<{
     message: string;
     kind: "success" | "error";
@@ -222,6 +237,25 @@ function StudioApp() {
     setHydratedForUser(activeUserId);
   } else if (activeUserId === null && hydratedForUser !== null) {
     setHydratedForUser(null);
+    setTourAutoCheckedFor(null);
+    setTourStep(null);
+  }
+
+  // Auto-launch the forced-click onboarding tour once for brand-new users with zero episodes.
+  if (
+    activeUserId !== null &&
+    routeHydrated &&
+    tourAutoCheckedFor !== activeUserId
+  ) {
+    setTourAutoCheckedFor(activeUserId);
+    if (
+      studio.workspace.episodes.length === 0 &&
+      !selectedId &&
+      view === "overview" &&
+      !hasCompletedOnboarding(activeUserId)
+    ) {
+      setTourStep(0);
+    }
   }
 
   const conflictOpen = Boolean(
@@ -354,6 +388,35 @@ function StudioApp() {
 
   const notify: Notify = (message, kind = "success") => {
     setToast({ message, kind });
+  };
+
+  const finishTour = (completed: boolean) => {
+    setTourStep(null);
+    markOnboardingCompleted(activeUserId);
+    if (completed) {
+      notify("Tutorial complete. You’re ready to build your first video.");
+    }
+  };
+
+  const startTour = () => {
+    if (
+      !canLeaveView(
+        "Wait for the current save to finish before starting the tutorial.",
+        "Leave unsaved changes to start the tutorial?",
+      )
+    ) {
+      return;
+    }
+    setNewEpisode(false);
+    setSelectedId(null);
+    setView("overview");
+    setMobileMenu(false);
+    setTourStep(0);
+  };
+
+  const openNewEpisodeDialog = () => {
+    setNewEpisode(true);
+    if (tourStep === 0) setTourStep(1);
   };
 
   const canLeaveView = (savingMessage: string, confirmMessage: string) => {
@@ -512,6 +575,7 @@ function StudioApp() {
                 .catch((error) => notify(errorText(error), "error"));
             }}
             onOpenNotifications={() => setShowNotifications(true)}
+            onStartTour={startTour}
           />
 
           {studio.conflict && !conflictOpen && (
@@ -567,14 +631,14 @@ function StudioApp() {
                   <>
                     {view === "overview" && (
                       <Overview
-                        onNew={() => setNewEpisode(true)}
+                        onNew={openNewEpisodeDialog}
                         onView={navigate}
                         onEpisode={openEpisode}
                       />
                     )}
                     {view === "ideas" && (
                       <Ideas
-                        onNew={() => setNewEpisode(true)}
+                        onNew={openNewEpisodeDialog}
                         onOpen={openEpisode}
                         notify={notify}
                       />
@@ -618,9 +682,26 @@ function StudioApp() {
             onCreated={(episode) => {
               setNewEpisode(false);
               openEpisode(episode);
+              if (tourStep !== null && tourStep <= 2) {
+                setTourStep(3);
+              }
               notify("New idea added. Make it a good one.");
             }}
             notify={notify}
+          />
+        )}
+
+        {tourStep !== null && (
+          <OnboardingTour
+            stepIndex={tourStep}
+            onAdvance={(next) => {
+              if (next >= TOUR_STEPS.length) {
+                finishTour(true);
+              } else {
+                setTourStep(next);
+              }
+            }}
+            onSkip={() => finishTour(false)}
           />
         )}
 
@@ -761,6 +842,31 @@ function StudioSidebar({
         ))}
       </nav>
 
+      <div className="sidebar-external" aria-label="External AI studios">
+        <span className="nav-group">GOOGLE STUDIOS</span>
+        <a
+          className="nav-item"
+          href="https://flow.google"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <Sparkles size={17} strokeWidth={1.65} aria-hidden="true" />
+          <span>Google Flow</span>
+          <ExternalLink size={12} className="nav-ext-icon" aria-hidden="true" />
+        </a>
+        <a
+          className="nav-item"
+          href="https://flowmusic.google"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Google Flow Music"
+        >
+          <Music size={17} strokeWidth={1.65} aria-hidden="true" />
+          <span>Flow Music</span>
+          <ExternalLink size={12} className="nav-ext-icon" aria-hidden="true" />
+        </a>
+      </div>
+
       <div className="sidebar-bottom">
         <div className="account">
           <div className="account-avatar" aria-hidden="true">
@@ -802,6 +908,7 @@ function StudioTopbar({
   onSyncNow,
   onRefresh,
   onOpenNotifications,
+  onStartTour,
 }: {
   mobileMenu: boolean;
   view: View;
@@ -817,6 +924,7 @@ function StudioTopbar({
   onSyncNow: () => void;
   onRefresh: () => void;
   onOpenNotifications: () => void;
+  onStartTour: () => void;
 }) {
   return (
     <header className="sf-topbar">
@@ -875,6 +983,14 @@ function StudioTopbar({
         >
           <RefreshCw size={14} aria-hidden="true" />
           {syncingNow ? "Syncing…" : "Sync now"}
+        </Button>
+        <Button
+          variant="ghost"
+          isIconOnly
+          aria-label="Start interactive tutorial"
+          onPress={onStartTour}
+        >
+          <Compass size={17} aria-hidden="true" />
         </Button>
         <Button
           variant="ghost"
@@ -1051,15 +1167,20 @@ function Overview({
   return (
     <>
       <div className="page-heading">
-        <div>
+        <div className="heading-with-tip">
           <h1>
             Plan the next <em>video.</em>
           </h1>
-          <p>
-            Keep the channel, story, assets, and production handoff together.
-          </p>
+          <HelpTip
+            label="About Overview"
+            text="Keep your channel rules, episode drafts, media bins, Google Flow / Flow Music handoffs, and production runs together."
+          />
         </div>
-        <Button className="accent-button" onPress={onNew}>
+        <Button
+          className="accent-button"
+          data-tour="new-idea-button"
+          onPress={onNew}
+        >
           <Plus size={17} aria-hidden="true" /> New idea
         </Button>
       </div>
@@ -1164,7 +1285,6 @@ function Overview({
             </span>
             <div>
               <strong>Edit hub</strong>
-              <p>Browse B-roll, SFX, music, and local daemon media bins.</p>
             </div>
             <ArrowRight size={18} aria-hidden="true" />
           </button>
@@ -1178,7 +1298,6 @@ function Overview({
             </span>
             <div>
               <strong>Character bible</strong>
-              <p>Manage recurring cast, voice notes, and reference sheets.</p>
             </div>
             <ArrowRight size={18} aria-hidden="true" />
           </button>
@@ -1192,7 +1311,6 @@ function Overview({
             </span>
             <div>
               <strong>Resource library</strong>
-              <p>Organize uploaded media, links, and episode references.</p>
             </div>
             <ArrowRight size={18} aria-hidden="true" />
           </button>
@@ -1206,9 +1324,6 @@ function Overview({
             </span>
             <div>
               <strong>Companion &amp; settings</strong>
-              <p>
-                Configure channel rules, ChatGPT MCP handoff, and local daemon.
-              </p>
             </div>
             <ArrowRight size={18} aria-hidden="true" />
           </button>
@@ -1384,6 +1499,7 @@ function NewEpisodeDialog({
       >
         <Field
           label="Working title"
+          data-tour="new-episode-title"
           value={title}
           onChange={setTitle}
           placeholder="What if…"
@@ -1438,7 +1554,12 @@ function NewEpisodeDialog({
           >
             Cancel
           </Button>
-          <Button type="submit" className="accent-button" isDisabled={isSaving}>
+          <Button
+            type="submit"
+            className="accent-button"
+            data-tour="new-episode-submit"
+            isDisabled={isSaving}
+          >
             {isSaving ? "Creating…" : "Create idea"}
             <ArrowRight size={16} aria-hidden="true" />
           </Button>

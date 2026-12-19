@@ -31,6 +31,7 @@ import {
   BackupSection,
   ChannelProfileSection,
   CompanionSetupSection,
+  GoogleFlowMusicSection,
   GoogleFlowSection,
   HybridDaemonSection,
   SettingsAside,
@@ -41,6 +42,7 @@ import {
   EmptyState,
   ErrorMessage,
   Field,
+  HelpTip,
   SelectField,
   Status,
   copyText,
@@ -50,12 +52,6 @@ import {
   type Notify,
 } from "./ui";
 
-const PRODUCTION_FILTERS = [
-  { id: "all", label: "All runs" },
-  { id: "active", label: "In progress" },
-  { id: "finished", label: "Finished" },
-] as const;
-
 export function Production({
   notify,
   onOpen,
@@ -64,20 +60,11 @@ export function Production({
   onOpen: (episode: Episode) => void;
 }) {
   const { workspace, runs, cancelRun, refresh } = useStudio();
-  const [filter, setFilter] = useState("all");
   const [attaching, setAttaching] = useState<ProductionRun | null>(null);
 
-  const visible = [...runs]
-    .filter(
-      (run) =>
-        filter === "all" ||
-        (filter === "active"
-          ? ["queued", "in_progress"].includes(run.status)
-          : filter === "finished"
-            ? ["completed", "failed", "cancelled"].includes(run.status)
-            : run.status === filter),
-    )
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const visible = [...runs].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt),
+  );
 
   const active = runs.filter((run) =>
     ["queued", "in_progress"].includes(run.status),
@@ -104,14 +91,13 @@ export function Production({
   return (
     <>
       <div className="page-heading">
-        <div>
-          <h1>
-            Let’s make it <em>real.</em>
-          </h1>
-          <p>
-            Follow queued production runs, collect outputs, and verify every
-            final frame.
-          </p>
+        <div className="heading-with-tip">
+          <h1>Production</h1>
+          <HelpTip
+            label="About Production"
+            text="Queue a complete episode brief from the studio, then have your ChatGPT companion pick it up and report progress and output URLs."
+          />
+          <span className="result-count tabular-nums">{visible.length}</span>
         </div>
         <Button
           variant="secondary"
@@ -128,44 +114,10 @@ export function Production({
           <Radio size={18} aria-hidden="true" />
           <span className="connection-label tabular-nums">
             <i aria-hidden="true" />
-            {`${active.length} active run${active.length === 1 ? "" : "s"} · updates checked automatically`}
+            {`${active.length} active`}
           </span>
         </div>
-        <details className="sf-details">
-          <summary>How companion runs work</summary>
-          <div className="sf-details-body">
-            <p className="field-hint">
-              Queue a complete episode from the episode studio, then ask your
-              ChatGPT companion to pick up the brief. Dreamina executes in your
-              separately authorized session, and progress and accessible output
-              links return to this workspace.
-            </p>
-          </div>
-        </details>
       </section>
-
-      <div className="production-toolbar">
-        <div
-          className="segmented-control"
-          role="group"
-          aria-label="Filter production runs"
-        >
-          {PRODUCTION_FILTERS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={filter === item.id ? "active" : ""}
-              onClick={() => setFilter(item.id)}
-              aria-pressed={filter === item.id}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <span className="muted tabular-nums">
-          {visible.length} run{visible.length === 1 ? "" : "s"}
-        </span>
-      </div>
 
       {visible.length ? (
         <div className="production-list">
@@ -328,16 +280,8 @@ export function Production({
         </div>
       ) : (
         <EmptyState
-          title={
-            filter === "all"
-              ? "The next great video is waiting."
-              : "Nothing in this lane yet."
-          }
-          description={
-            filter === "all"
-              ? "Prepare an episode’s concept, verified facts, storyboard, and Dreamina prompts. Then queue its production brief from the episode studio."
-              : "Your production updates will appear here as work moves forward."
-          }
+          title="No production runs yet"
+          description="Queue a ready episode brief from the episode studio."
         />
       )}
 
@@ -675,15 +619,12 @@ export function Settings({
   return (
     <>
       <div className="page-heading">
-        <div>
-          <h1>
-            Your channel.
-            <br />
-            <em>Your creative rules.</em>
-          </h1>
-          <p>
-            The context that keeps every new idea unmistakably Oops Protocol.
-          </p>
+        <div className="heading-with-tip">
+          <h1>Settings</h1>
+          <HelpTip
+            label="About Settings"
+            text="Channel rules, ChatGPT MCP companion, Google Flow / Veo, Google Flow Music / Lyria, local daemon, and backups."
+          />
         </div>
         <Button
           className="accent-button"
@@ -712,6 +653,7 @@ export function Settings({
           />
           <CompanionSetupSection origin={origin} notify={notify} />
           <GoogleFlowSection />
+          <GoogleFlowMusicSection />
           <HybridDaemonSection
             daemon={daemon}
             syncStatus={syncStatus}

@@ -3,19 +3,15 @@
 import {
   ArrowRight,
   AudioLines,
-  BookOpen,
   Copy,
   ExternalLink,
   FileText,
   Film,
-  FolderOpen,
   Image as ImageIcon,
   Link2,
   Plus,
-  Search,
   Trash2,
   Upload,
-  Users,
 } from "lucide-react";
 import Image from "next/image";
 import {
@@ -53,6 +49,7 @@ import {
   EmptyState,
   ErrorMessage,
   Field,
+  HelpTip,
   SectionHeading,
   SelectField,
   copyText,
@@ -126,9 +123,6 @@ function formatScopeShortLabel(scope: FormatScope): string {
 export function Resources({ notify }: { notify: Notify }) {
   const { workspace, updateWorkspace, deleteStoredFile, user, isSaving } =
     useStudio();
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("all");
-  const [kind, setKind] = useState("all");
   const [editing, setEditing] = useState<Resource | "new" | null>(null);
   const [preview, setPreview] = useState<Resource | null>(null);
   const cleanupKey = cleanupStorageKey(user?.id);
@@ -154,15 +148,7 @@ export function Resources({ notify }: { notify: Notify }) {
     }
   };
 
-  const normalizedQuery = query.toLowerCase();
-  const resources = workspace.resources.filter(
-    (resource) =>
-      (category === "all" || resource.category === category) &&
-      (kind === "all" || resource.kind === kind) &&
-      `${resource.title} ${resource.notes} ${resource.tags.join(" ")}`
-        .toLowerCase()
-        .includes(normalizedQuery),
-  );
+  const resources = workspace.resources;
 
   const remove = async (resource: Resource) => {
     if (
@@ -217,34 +203,20 @@ export function Resources({ notify }: { notify: Notify }) {
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
-  const hasFilters = Boolean(query) || category !== "all" || kind !== "all";
-
   return (
     <>
       <div className="page-heading">
-        <div>
-          <h1>
-            Keep the good <em>stuff.</em>
-          </h1>
-          <p>
-            Every reference, voice, and little detail. Ready for its next scene.
-          </p>
+        <div className="heading-with-tip">
+          <h1>Resources</h1>
+          <HelpTip
+            label="About Resources"
+            text="Private files live in Supabase Storage (up to 100 MB). External links stay with their original provider."
+          />
+          <span className="result-count tabular-nums">{resources.length}</span>
         </div>
         <Button className="accent-button" onPress={() => setEditing("new")}>
           <Plus size={17} /> Add resource
         </Button>
-      </div>
-
-      <div className="library-summary">
-        <div>
-          <FolderOpen size={21} />
-          <strong>{workspace.resources.length}</strong>
-          <span>resources in your library</span>
-        </div>
-        <p>
-          Private files live in your private Supabase Storage. External links
-          stay with their original provider.
-        </p>
       </div>
 
       {cleanup.length > 0 && (
@@ -273,34 +245,6 @@ export function Resources({ notify }: { notify: Notify }) {
           ))}
         </section>
       )}
-
-      <div className="filter-bar">
-        <div className="search-field">
-          <Search size={17} />
-          <input
-            aria-label="Search resources"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search resources, notes, or tags…"
-          />
-        </div>
-        <SelectField label="Category" value={category} onChange={setCategory}>
-          <option value="all">All categories</option>
-          {resourceCategories.map((value) => (
-            <option key={value} value={value}>
-              {humanize(value)}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField label="Type" value={kind} onChange={setKind}>
-          <option value="all">All types</option>
-          {resourceKinds.map((value) => (
-            <option key={value} value={value}>
-              {humanize(value)}
-            </option>
-          ))}
-        </SelectField>
-      </div>
 
       {resources.length ? (
         <div className="resource-grid">
@@ -379,16 +323,8 @@ export function Resources({ notify }: { notify: Notify }) {
         </div>
       ) : (
         <EmptyState
-          title={
-            hasFilters
-              ? "Nothing matches those filters"
-              : "Your next creation starts with a collection."
-          }
-          description={
-            hasFilters
-              ? "Try a different search or category."
-              : "Add your approved character images, voices, outro, source links, and inspiration."
-          }
+          title="No resources yet"
+          description="Add character refs, voices, music, source links, or uploads."
           action={
             <Button variant="secondary" onPress={() => setEditing("new")}>
               <Plus size={16} /> Add a resource
@@ -957,23 +893,19 @@ export function Characters({ notify }: { notify: Notify }) {
   return (
     <>
       <div className="page-heading">
-        <div>
-          <h1>
-            A cast with <em>character.</em>
-          </h1>
-          <p>Keep the voice, the look, and the little quirks consistent.</p>
+        <div className="heading-with-tip">
+          <h1>Characters</h1>
+          <HelpTip
+            label="About Characters"
+            text="Approved cast continuity notes and references included in every production brief."
+          />
+          <span className="result-count tabular-nums">
+            {workspace.characters.length}
+          </span>
         </div>
         <Button className="accent-button" onPress={() => setEditing("new")}>
           <Plus size={17} /> Add character
         </Button>
-      </div>
-
-      <div className="info-callout">
-        <Users size={19} />
-        <p>
-          Add the approved Oops Protocol character bible and original assets you
-          want every production brief to use.
-        </p>
       </div>
 
       <div className="character-grid">
@@ -1258,22 +1190,16 @@ export function Templates({
   return (
     <>
       <div className="page-heading">
-        <div>
-          <h1>
-            Same spark.
-            <br />
-            <em>New possibilities.</em>
-          </h1>
-          <p>Keep what works. Make something completely different with it.</p>
+        <div className="heading-with-tip">
+          <h1>Templates</h1>
+          <HelpTip
+            label="About Templates"
+            text="Create a template from any episode using Save as template inside the episode studio."
+          />
+          <span className="result-count tabular-nums">
+            {workspace.templates.length}
+          </span>
         </div>
-      </div>
-
-      <div className="info-callout">
-        <BookOpen size={19} />
-        <p>
-          Create a template from any episode using “Save as template” in the
-          episode studio. Your structure, prompts, and references are preserved.
-        </p>
       </div>
 
       <div className="template-grid">

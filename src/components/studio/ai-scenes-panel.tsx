@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
-  aiProviders,
   aiTakeSchema,
   buildGoogleFlowPromptPack,
   type AiProvider,
@@ -40,10 +39,12 @@ import {
   type Notify,
 } from "./ui";
 
+const activeAiProviders = ["google_flow_veo", "gemini_api"] as const;
+
 const aiProviderLabels: Record<AiProvider, string> = {
-  dreamina: "Dreamina (ChatGPT MCP)",
-  google_flow_veo: "Google Flow / Veo (Authorized browser)",
-  gemini_api: "Gemini Veo API (BYO server key)",
+  dreamina: "Legacy imported scene",
+  google_flow_veo: "Google Flow / Veo (Browser)",
+  gemini_api: "Gemini Veo API (BYO key)",
 };
 
 type TakeDraft = {
@@ -386,7 +387,7 @@ export function AiScenesSection({
     <div className="form-section ai-takes">
       <SectionHeading
         title="AI Scenes & Google Flow / Veo Takes"
-        info="Plan unified scenes for Dreamina, your authorized Google Flow / Veo session (flow.google), or an optional server-side GEMINI_API_KEY, and compare multiple takes per scene."
+        info="Plan scenes for your authorized Google Flow / Veo session (flow.google) or optional server-side GEMINI_API_KEY, and compare multiple takes per scene."
         action={
           <div className="button-row">
             <a
@@ -400,6 +401,7 @@ export function AiScenesSection({
             <Button
               variant="secondary"
               size="sm"
+              data-tour="copy-flow-pack"
               onPress={() => {
                 void copyText(
                   buildGoogleFlowPromptPack(episode, workspace),
@@ -423,9 +425,8 @@ export function AiScenesSection({
 
       {!scenes.length ? (
         <p className="inline-empty">
-          No unified AI scenes yet. Add a scene to prepare Google Flow / Veo
-          prompt packs, test optional server-configured Gemini Veo API calls, or
-          log competing Dreamina &amp; Flow takes for A/B selection.
+          No AI scenes yet. Add a scene to build Google Flow / Veo prompt packs,
+          call optional Gemini Veo API, or compare takes.
         </p>
       ) : (
         <div className="ai-scene-list">
@@ -545,11 +546,14 @@ function AiSceneCard({
           value={scene.provider}
           onChange={(value) => onUpdate({ provider: value as AiProvider })}
         >
-          {aiProviders.map((provider) => (
+          {activeAiProviders.map((provider) => (
             <option key={provider} value={provider}>
               {aiProviderLabels[provider]}
             </option>
           ))}
+          {scene.provider === "dreamina" && (
+            <option value="dreamina">{aiProviderLabels.dreamina}</option>
+          )}
         </SelectField>
         <Field
           label={`AI scene ${index + 1} target clip (s)`}
@@ -743,7 +747,7 @@ function TakeLogForm({
             onChange((prev) => ({ ...prev, provider: value as AiProvider }))
           }
         >
-          {aiProviders.map((provider) => (
+          {activeAiProviders.map((provider) => (
             <option key={provider} value={provider}>
               {aiProviderLabels[provider]}
             </option>

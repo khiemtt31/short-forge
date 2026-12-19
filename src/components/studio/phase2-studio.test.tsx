@@ -623,7 +623,7 @@ describe("AiScenesSection inside EpisodeEditor", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("tab", { name: "Dreamina prompts" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Flow & Music" }));
     fireEvent.click(screen.getByRole("button", { name: "Add AI scene" }));
 
     const providerSelect = screen.getByLabelText(
@@ -656,10 +656,10 @@ describe("AiScenesSection inside EpisodeEditor", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Log take" }));
     fireEvent.change(screen.getByLabelText("Take label"), {
-      target: { value: "Dreamina Take 2" },
+      target: { value: "Veo Take 2" },
     });
     fireEvent.change(screen.getByLabelText("Take provider"), {
-      target: { value: "dreamina" },
+      target: { value: "gemini_api" },
     });
     fireEvent.change(screen.getByLabelText("Take notes"), {
       target: { value: "Better expression" },
@@ -668,10 +668,10 @@ describe("AiScenesSection inside EpisodeEditor", () => {
       screen.getByRole("button", { name: "Save take to scene" }),
     );
 
-    expect(screen.getByText("Dreamina Take 2")).toBeTruthy();
+    expect(screen.getByText("Veo Take 2")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Pick winner" }));
     expect(screen.getAllByText("Winning take")).toHaveLength(1);
-    const take2Card = screen.getByText("Dreamina Take 2").closest(".take-card")!;
+    const take2Card = screen.getByText("Veo Take 2").closest(".take-card")!;
     expect(
       within(take2Card as HTMLElement).getByText("Winning take"),
     ).toBeTruthy();
@@ -722,7 +722,7 @@ describe("AiScenesSection inside EpisodeEditor", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("tab", { name: "Dreamina prompts" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Flow & Music" }));
     fireEvent.click(screen.getByRole("button", { name: "Add AI scene" }));
     fireEvent.change(screen.getByLabelText("AI scene 1 prompt"), {
       target: { value: "Astronaut floating above Earth clouds at sunrise." },
@@ -876,7 +876,7 @@ describe("Unsaved modal draft close confirmation", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("tab", { name: "Dreamina prompts" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Flow & Music" }));
     fireEvent.click(screen.getByRole("button", { name: "Add music cue" }));
     fireEvent.change(screen.getByLabelText("Music cue 1 prompt"), {
       target: { value: "Playful cosmic synth bed, 118 BPM, instrumental." },

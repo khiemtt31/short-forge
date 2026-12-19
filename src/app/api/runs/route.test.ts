@@ -94,7 +94,8 @@ describe("format-aware production queue route", () => {
     expect(brief).toContain("Aspect ratio: 16:9");
     expect(brief).toContain("Target runtime: 600 seconds");
     expect(brief).toContain(episode.dreamina.segments[0].prompt);
-    expect(brief).toContain("not a single full-length Dreamina render");
+    expect(brief).toContain("not a single full-length render");
+    expect(brief).not.toContain("## Google Flow Shot 1");
     expect(brief).not.toContain("## Dreamina Part 1");
   });
   it("rejects long-form production without scene prompts even if legacy prompts are filled", async () => {

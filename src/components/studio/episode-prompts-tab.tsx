@@ -151,11 +151,11 @@ export function EpisodePromptsTab({
   return (
     <>
       <SectionHeading
-        title="Prompts"
+        title="Flow & Music"
         info={
           draft.format === "short"
-            ? "Two connected 10-second Dreamina parts run inside your separately authorized ChatGPT session."
-            : "Plan shots and scenes for a longer story. Generation remains a separate, creator-approved workflow."
+            ? "Two connected 10-second shots for Google Flow / Veo, plus optional Gemini Veo API and Google Flow Music / Lyria cues."
+            : "Plan shots, scenes, and music cues for Google Flow / Veo and Google Flow Music / Lyria."
         }
       />
 
@@ -251,7 +251,7 @@ export function EpisodePromptsTab({
           ))}
           <p className="field-hint">
             {draft.dreamina.segments.length}/200 scene prompts. A scene prompt
-            is a production plan, not a claim that Dreamina generates a
+            is a production plan, not a claim that Google Flow generates a
             full-length video in one pass.
           </p>
         </div>
@@ -306,10 +306,10 @@ function ShortPrompts({
     <>
       <div className="prompt-section">
         <span className="prompt-part">
-          Part 01 <i /> 10 seconds
+          Shot 01 <i /> 10 seconds
         </span>
         <Field
-          label="Dreamina Part 1 prompt"
+          label="Flow Shot 1 prompt"
           multiline
           value={dreamina.part1}
           onChange={(part1) => onChange({ part1 })}
@@ -322,19 +322,19 @@ function ShortPrompts({
             void copyText(dreamina.part1, notify);
           }}
         >
-          <Copy size={14} /> Copy Part 1
+          <Copy size={14} /> Copy Shot 1
         </Button>
       </div>
       <div className="prompt-section">
         <span className="prompt-part">
-          Part 02 <i /> 10 seconds
+          Shot 02 <i /> 10 seconds
         </span>
         <Field
-          label="Dreamina Part 2 prompt"
+          label="Flow Shot 2 prompt"
           multiline
           value={dreamina.part2}
           onChange={(part2) => onChange({ part2 })}
-          placeholder="Continue from Part 1’s final frame. Preserve characters, voice, lighting, props, and camera logic. Deliver the reveal and twist."
+          placeholder="Continue from Shot 1’s final frame. Preserve characters, voice, lighting, props, and camera logic. Deliver the reveal and twist."
         />
         <Button
           variant="ghost"
@@ -343,7 +343,7 @@ function ShortPrompts({
             void copyText(dreamina.part2, notify);
           }}
         >
-          <Copy size={14} /> Copy Part 2
+          <Copy size={14} /> Copy Shot 2
         </Button>
       </div>
     </>

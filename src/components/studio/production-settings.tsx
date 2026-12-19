@@ -30,7 +30,6 @@ import {
 import {
   BackupSection,
   ChannelProfileSection,
-  CompanionSetupSection,
   GoogleFlowMusicSection,
   GoogleFlowSection,
   HybridDaemonSection,
@@ -73,7 +72,7 @@ export function Production({
   const cancel = async (run: ProductionRun) => {
     if (
       !window.confirm(
-        "Cancel this production run? This stops result reporting here; it cannot stop a Dreamina job already running in your separate session.",
+        "Cancel this production run? This stops result reporting here; it cannot stop a job already running in Google Flow or another external tab.",
       )
     ) {
       return;
@@ -95,7 +94,7 @@ export function Production({
           <h1>Production</h1>
           <HelpTip
             label="About Production"
-            text="Queue a complete episode brief from the studio, then have your ChatGPT companion pick it up and report progress and output URLs."
+            text="Track queued episode briefs, attach finished MP4 or audio outputs from Google Flow / Veo / Lyria, and review completed runs."
           />
           <span className="result-count tabular-nums">{visible.length}</span>
         </div>
@@ -162,7 +161,7 @@ export function Production({
                     <span>
                       {run.message ||
                         (run.status === "queued"
-                          ? "Waiting for your ChatGPT companion to pick up the brief."
+                          ? "Queued. Open Google Flow / Veo or Flow Music to generate outputs."
                           : humanize(run.status))}
                     </span>
                     <strong className="tabular-nums">{run.progress}%</strong>
@@ -244,7 +243,7 @@ export function Production({
                           size="sm"
                           onPress={() => {
                             void copyText(
-                              `Use my Videlity companion to get_production_brief for run ${run.id}. Read the snapshot, resolve referenced resources, and execute only through my authorized Dreamina session. Ask before spending credits. Report progress with report_production_progress and finish with real accessible output URLs using complete_production. If blocked, report failure honestly.\n\n${run.brief}`,
+                              `Review this Videlity production brief for run ${run.id}. Generate clips in Google Flow / Veo (https://flow.google) and music in Google Flow Music (https://flowmusic.google), then attach real output URLs back in Videlity.\n\n${run.brief}`,
                               notify,
                             );
                           }}
@@ -377,9 +376,9 @@ function AttachResultDialog({
         <div className="info-callout">
           <ShieldCheck size={18} aria-hidden="true" />
           <p>
-            Use a real HTTPS output URL you can open. ChatGPT sandbox paths and
-            local file paths cannot be accessed by this web app. Upload
-            downloaded files to your Resource library for durable storage.
+            Use a real HTTPS output URL you can open. Private local file paths
+            cannot be accessed by this web app. Upload downloaded files to your
+            Resource library for durable storage.
           </p>
         </div>
         <Field
@@ -517,9 +516,6 @@ export function Settings({
   const editVersion = useRef(0);
   const [error, setError] = useState("");
   const [importing, setImporting] = useState(false);
-  const [origin] = useState(() =>
-    typeof window === "undefined" ? "" : window.location.origin,
-  );
   const importInput = useRef<HTMLInputElement>(null);
 
   if (conflictVersion !== resolvedSync) {
@@ -623,7 +619,7 @@ export function Settings({
           <h1>Settings</h1>
           <HelpTip
             label="About Settings"
-            text="Channel rules, ChatGPT MCP companion, Google Flow / Veo, Google Flow Music / Lyria, local daemon, and backups."
+            text="Channel rules, Google Flow / Veo, Google Flow Music / Lyria, local daemon, and backups."
           />
         </div>
         <Button
@@ -651,7 +647,6 @@ export function Settings({
               void save();
             }}
           />
-          <CompanionSetupSection origin={origin} notify={notify} />
           <GoogleFlowSection />
           <GoogleFlowMusicSection />
           <HybridDaemonSection

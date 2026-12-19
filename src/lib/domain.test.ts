@@ -239,11 +239,10 @@ describe("workspace and production safety", () => {
     expect(brief).toContain(episode.id);
     expect(brief).toContain("Language: English");
     expect(brief).toContain("https://science.nasa.gov/");
-    expect(brief).toContain("Dreamina Part 1 (10 seconds)");
+    expect(brief).toContain("Google Flow Shot 1 (10 seconds)");
     expect(brief).toContain("Never claim generation succeeded");
-    expect(brief).toContain(
-      "Ask the creator before spending credits or publishing",
-    );
+    expect(brief).toContain("https://flow.google");
+    expect(brief).toContain("https://flowmusic.google");
   });
 });
 
@@ -440,7 +439,7 @@ describe("backward-compatible Shorts and long-form contracts", () => {
     episode.aspectRatio = "16:9";
     episode.durationSeconds = 600;
     expect(productionReadiness(episode, workspace)).toContain(
-      "Prepare a Dreamina prompt for every planned scene.",
+      "Prepare a Google Flow / Veo prompt for every planned scene.",
     );
     episode.dreamina.segments = [
       {
@@ -451,7 +450,7 @@ describe("backward-compatible Shorts and long-form contracts", () => {
       { id: crypto.randomUUID(), label: "The next scene", prompt: " " },
     ];
     expect(productionReadiness(episode, workspace)).toContain(
-      "Prepare a Dreamina prompt for every planned scene.",
+      "Prepare a Google Flow / Veo prompt for every planned scene.",
     );
     episode.dreamina.segments[1].prompt = "A continuation shot.";
     episode.dreamina.part1 = "";
@@ -461,7 +460,7 @@ describe("backward-compatible Shorts and long-form contracts", () => {
     episode.aspectRatio = "9:16";
     episode.durationSeconds = 25;
     expect(productionReadiness(episode, workspace)).toContain(
-      "Prepare both Dreamina prompts.",
+      "Prepare both Google Flow / Veo prompts.",
     );
   });
 
@@ -498,17 +497,16 @@ describe("backward-compatible Shorts and long-form contracts", () => {
     expect(brief).toContain("Scene 1: Opening hook");
     expect(brief).toContain(episode.dreamina.segments[0].id);
     expect(brief).toContain(episode.dreamina.segments[0].prompt);
-    expect(brief).not.toContain("Dreamina Part 1 (10 seconds)");
+    expect(brief).not.toContain("Google Flow Shot 1 (10 seconds)");
     expect(brief).not.toContain(episode.dreamina.part1);
-    expect(brief).toContain("not a single full-length Dreamina render");
+    expect(brief).toContain("not a single full-length render");
     expect(brief).toContain("Report delivered clips as clips");
     expect(brief).toContain("Only report a full-length final video");
-    expect(brief).toContain("separately authorized");
-    expect(brief).toContain("Videlity companion tools");
+    expect(brief).toContain("authorized Google Flow");
     const short = buildProductionBrief(createEpisode(), workspace);
     expect(short).toContain("Format: YouTube Short");
     expect(short).toContain("Aspect ratio: 9:16");
-    expect(short).toContain("Dreamina Part 2 (10 seconds)");
+    expect(short).toContain("Google Flow Shot 2 (10 seconds)");
   });
 
   it("accepts bounded extended snapshots without expanding unrelated text fields", () => {

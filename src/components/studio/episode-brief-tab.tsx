@@ -145,6 +145,7 @@ export function EpisodeBriefTab({
       />
       <Field
         label="Opening hook"
+        data-tour="episode-hook-input"
         multiline
         value={draft.hook}
         onChange={(hook) => onPatch({ hook })}

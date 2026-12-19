@@ -41,7 +41,7 @@ import {
 const EDITOR_TABS = [
   { id: "brief", label: "Creative brief", icon: Lightbulb },
   { id: "storyboard", label: "Storyboard", icon: Film },
-  { id: "dreamina", label: "Dreamina prompts", icon: Sparkles },
+  { id: "flow", label: "Flow & Music", icon: Sparkles },
   { id: "roughcut", label: "Rough cut & CapCut", icon: Scissors },
   { id: "publishing", label: "Publishing", icon: FileCheck2 },
 ] as const;
@@ -189,7 +189,7 @@ export function EpisodeEditor({
       const queuedVersion = editVersion.current;
       await queueRun(episode.id);
       notify(
-        "Production brief queued. Open your ChatGPT session and use the Videlity companion.",
+        "Production brief queued. Open Google Flow or Flow Music to generate clips and tracks.",
       );
       if (editVersion.current === queuedVersion) onProduction();
       else
@@ -244,7 +244,7 @@ export function EpisodeEditor({
         </div>
         <div className="button-row">
           <Button variant="secondary" onPress={() => setBriefOpen(true)}>
-            <ExternalLink size={16} /> ChatGPT handoff
+            <ExternalLink size={16} /> Google Flow handoff
           </Button>
           <Button
             className="accent-button"
@@ -309,7 +309,7 @@ export function EpisodeEditor({
                 onPatch={set}
               />
             )}
-            {tab === "dreamina" && (
+            {tab === "flow" && (
               <EpisodePromptsTab
                 draft={draft}
                 workspace={workspace}

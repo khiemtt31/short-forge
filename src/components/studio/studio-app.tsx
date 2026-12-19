@@ -1126,7 +1126,7 @@ function Welcome({
 
           <p className="welcome-footnote">
             <Check size={14} aria-hidden="true" /> Approved Google account ·
-            Private Supabase workspace · Your ChatGPT Plus session
+            Private Supabase workspace · Google Flow &amp; Lyria
           </p>
         </section>
       </main>
@@ -1376,7 +1376,7 @@ function NotificationsDialog({
   return (
     <Dialog
       title="Your notifications"
-      description="Updates from production runs and your ChatGPT companion."
+      description="Updates from your production runs."
       onClose={onClose}
     >
       <div className="notification-list">

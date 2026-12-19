@@ -11,7 +11,7 @@ test.describe("private workspace entry", () => {
     await expect(page.getByText("Explore the demo")).toHaveCount(0);
     await expect(
       page.getByText(
-        "Approved Google account · Private Supabase workspace · Your ChatGPT Plus session",
+        "Approved Google account · Private Supabase workspace · Google Flow & Lyria",
         { exact: true },
       ),
     ).toBeVisible();

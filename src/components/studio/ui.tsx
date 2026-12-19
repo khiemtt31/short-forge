@@ -21,6 +21,7 @@ type FieldProps = {
   onChange: (value: string) => void;
   multiline?: boolean;
   hint?: string;
+  "data-tour"?: string;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value">;
 
 export function Field({
@@ -29,6 +30,7 @@ export function Field({
   onChange,
   multiline = false,
   hint,
+  "data-tour": dataTour,
   ...props
 }: FieldProps) {
   return (
@@ -37,6 +39,7 @@ export function Field({
       {multiline ? (
         <TextArea
           className="sf-input sf-textarea"
+          data-tour={dataTour}
           value={String(value)}
           onChange={(event) => onChange(event.target.value)}
           placeholder={props.placeholder}
@@ -49,6 +52,7 @@ export function Field({
       ) : (
         <Input
           {...props}
+          data-tour={dataTour}
           className="sf-input"
           value={String(value)}
           onChange={(event) => onChange(event.target.value)}

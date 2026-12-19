@@ -88,7 +88,7 @@ function episodeChangedFields(local?: Episode, remote?: Episode): string[] {
     changed.push("Storyboard");
   }
   if (JSON.stringify(local.dreamina) !== JSON.stringify(remote.dreamina)) {
-    changed.push("Dreamina prompts");
+    changed.push("Flow & Veo prompts");
   }
   if (JSON.stringify(local.aiScenes) !== JSON.stringify(remote.aiScenes)) {
     changed.push("AI scenes & takes");

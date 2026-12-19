@@ -8,46 +8,73 @@ export type TourStepId =
   | "new-idea"
   | "fill-title"
   | "submit-create"
+  | "fill-hook"
   | "tab-storyboard"
-  | "tab-prompts"
-  | "tab-roughcut";
+  | "tab-flow"
+  | "copy-flow-pack"
+  | "tab-roughcut"
+  | "add-clip"
+  | "export-short";
 
 type TourStep = {
   id: TourStepId;
   selector: string;
   action: string;
+  requiresText?: boolean;
 };
 
 export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: "new-idea",
     selector: '[data-tour="new-idea-button"]',
-    action: "Click New idea to start a video.",
+    action: "Click New idea to start your Short.",
   },
   {
     id: "fill-title",
     selector: '[data-tour="new-episode-title"]',
-    action: "Type a working title for your video.",
+    action: "Type your own Short title, then click Next step.",
+    requiresText: true,
   },
   {
     id: "submit-create",
     selector: '[data-tour="new-episode-submit"]',
-    action: "Click Create idea to open the episode studio.",
+    action: "Click Create idea to build your workspace.",
+  },
+  {
+    id: "fill-hook",
+    selector: '[data-tour="episode-hook-input"]',
+    action: "Write the opening hook for your Short, then click Next step.",
+    requiresText: true,
   },
   {
     id: "tab-storyboard",
     selector: '[data-tour="episode-tab-storyboard"]',
-    action: "Click Storyboard to edit timed beats.",
+    action: "Click Storyboard to review your timed beats.",
   },
   {
-    id: "tab-prompts",
-    selector: '[data-tour="episode-tab-dreamina"]',
-    action: "Click Dreamina prompts for AI video & Google Flow Music.",
+    id: "tab-flow",
+    selector: '[data-tour="episode-tab-flow"]',
+    action: "Click Flow & Music to open Google Flow / Veo and Lyria.",
+  },
+  {
+    id: "copy-flow-pack",
+    selector: '[data-tour="copy-flow-pack"]',
+    action: "Click Copy Google Flow / Veo prompt pack to grab your shots.",
   },
   {
     id: "tab-roughcut",
     selector: '[data-tour="episode-tab-roughcut"]',
-    action: "Click Rough cut & CapCut to finish the tour.",
+    action: "Click Rough cut & CapCut to assemble your Short.",
+  },
+  {
+    id: "add-clip",
+    selector: '[data-tour="roughcut-add-clip"]',
+    action: "Click Add clip to place your first clip on the timeline.",
+  },
+  {
+    id: "export-short",
+    selector: '[data-tour="roughcut-export-manifest"]',
+    action: "Click Manifest JSON to export your Short package.",
   },
 ];
 
@@ -86,9 +113,10 @@ function clampCardPosition(
   rect: Rect,
   vw: number,
   vh: number,
+  hasButton: boolean,
 ): CSSProperties {
-  const cardWidth = Math.min(280, Math.max(220, vw - 24));
-  const estimatedHeight = 112;
+  const cardWidth = Math.min(296, Math.max(228, vw - 24));
+  const estimatedHeight = hasButton ? 148 : 114;
   const preferBelow = rect.top + rect.height + PAD + estimatedHeight + 16 < vh;
   const top = preferBelow
     ? Math.min(vh - estimatedHeight - 12, rect.top + rect.height + PAD + 12)
@@ -114,7 +142,7 @@ export function OnboardingTour({
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
   const [pulseKey, setPulseKey] = useState(0);
   const [viewport, setViewport] = useState({ w: 1280, h: 800 });
-  const [titleReady, setTitleReady] = useState(false);
+  const [textReady, setTextReady] = useState(false);
 
   useEffect(() => {
     if (!step) return;
@@ -130,7 +158,7 @@ export function OnboardingTour({
       } else {
         if (!scrolledForStep) {
           scrolledForStep = true;
-          target.scrollIntoView?.({ block: "nearest", behavior: "auto" });
+          target.scrollIntoView?.({ block: "center", behavior: "auto" });
         }
         const dialog = target.closest<HTMLElement>("dialog[open]");
         setPortalRoot(dialog ?? document.body);
@@ -153,7 +181,6 @@ export function OnboardingTour({
     };
   }, [step]);
 
-  // Listen directly on the target element for forced-click / input progression.
   useEffect(() => {
     if (!step) return;
     let attachedTarget: HTMLElement | null = null;
@@ -164,14 +191,15 @@ export function OnboardingTour({
     };
 
     const handleInput = (event: Event) => {
-      const input = event.target as HTMLInputElement | null;
-      setTitleReady(Boolean(input && input.value.trim().length > 0));
+      const field = event.target as HTMLInputElement | HTMLTextAreaElement | null;
+      setTextReady(Boolean(field && field.value.trim().length > 0));
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Enter") return;
-      const input = event.target as HTMLInputElement | null;
-      if (input && input.value.trim().length > 0) {
+      if (event.key !== "Enter" || event.shiftKey) return;
+      const field = event.target as HTMLInputElement | HTMLTextAreaElement | null;
+      if (field?.tagName === "TEXTAREA") return;
+      if (field && field.value.trim().length > 0) {
         event.preventDefault();
         advance();
       }
@@ -179,16 +207,10 @@ export function OnboardingTour({
 
     const handleClick = () => {
       if (step.id === "new-idea" || step.id === "submit-create") {
-        // State transition in StudioApp advances these steps once the dialog/editor opens.
+        // State transition in StudioApp advances once the dialog/editor opens.
         return;
       }
-      if (
-        step.id === "tab-storyboard" ||
-        step.id === "tab-prompts" ||
-        step.id === "tab-roughcut"
-      ) {
-        advance();
-      }
+      advance();
     };
 
     const attach = () => {
@@ -201,9 +223,11 @@ export function OnboardingTour({
       }
       attachedTarget = next;
       if (attachedTarget) {
-        if (step.id === "fill-title") {
-          const input = attachedTarget as HTMLInputElement;
-          setTitleReady(input.value.trim().length > 0);
+        if (step.requiresText) {
+          const field = attachedTarget as
+            | HTMLInputElement
+            | HTMLTextAreaElement;
+          setTextReady(field.value.trim().length > 0);
           attachedTarget.addEventListener("input", handleInput);
           attachedTarget.addEventListener("keydown", handleKeyDown);
         } else {
@@ -233,9 +257,14 @@ export function OnboardingTour({
   const holeRight = Math.min(viewport.w, rect.left + rect.width + PAD);
   const holeBottom = Math.min(viewport.h, rect.top + rect.height + PAD);
   const pulse = () => setPulseKey((value) => value + 1);
+  const pct = Math.round(((stepIndex + 1) / TOUR_STEPS.length) * 100);
 
   const overlay = (
-    <div className="sf-tour-root" role="region" aria-label="Interactive setup tutorial">
+    <div
+      className="sf-tour-root"
+      role="region"
+      aria-label="Interactive Short builder tutorial"
+    >
       <div
         className="sf-tour-scrim"
         style={{ top: 0, left: 0, right: 0, height: holeTop }}
@@ -285,7 +314,12 @@ export function OnboardingTour({
 
       <div
         className="sf-tour-card"
-        style={clampCardPosition(rect, viewport.w, viewport.h)}
+        style={clampCardPosition(
+          rect,
+          viewport.w,
+          viewport.h,
+          Boolean(step.requiresText),
+        )}
         aria-live="polite"
       >
         <div className="sf-tour-card-head">
@@ -301,15 +335,18 @@ export function OnboardingTour({
             <X size={14} aria-hidden="true" /> Skip
           </button>
         </div>
+        <div className="sf-tour-progress" aria-hidden="true">
+          <span style={{ width: `${pct}%` }} />
+        </div>
         <p>
           <ArrowDown size={14} aria-hidden="true" /> {step.action}
         </p>
-        {step.id === "fill-title" && (
+        {step.requiresText && (
           <div className="sf-tour-card-actions">
             <button
               type="button"
               className="button accent-button button-sm"
-              disabled={!titleReady}
+              disabled={!textReady}
               onClick={() => onAdvance(stepIndex + 1)}
             >
               Next step

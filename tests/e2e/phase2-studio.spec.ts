@@ -415,8 +415,8 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
       page.locator(".daemon-export-summary"),
     ).toContainText("exports/capcut/mars-gravity-oops");
 
-    // Switch to Dreamina prompts tab, add a Google Flow/Veo scene, and verify honest 503 error.
-    await page.getByRole("tab", { name: "Dreamina prompts" }).click();
+    // Switch to Flow & Music tab, add a Google Flow/Veo scene, and verify honest 503 error.
+    await page.getByRole("tab", { name: "Flow & Music" }).click();
     await page.getByRole("button", { name: "Add AI scene" }).click();
     await expect(page.getByLabel("AI scene 1 provider")).toHaveValue(
       "google_flow_veo",
@@ -582,9 +582,9 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
       page.getByRole("heading", { name: "Mars Gravity Oops" }),
     ).toBeVisible();
 
-    // Tab from ChatGPT handoff button directly into the active tab in the tablist.
+    // Tab from Google Flow handoff button directly into the active tab in the tablist.
     const handoffButton = page.getByRole("button", {
-      name: "ChatGPT handoff",
+      name: "Google Flow handoff",
     });
     await handoffButton.focus();
     await page.keyboard.press("Tab");
@@ -595,7 +595,7 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
     const expectedOrder = [
       "tab-brief",
       "tab-storyboard",
-      "tab-dreamina",
+      "tab-flow",
       "tab-roughcut",
       "tab-publishing",
     ];
@@ -641,10 +641,10 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
     );
     expect(insidePanel).toBe(true);
 
-    // Dialog Escape handling: open ChatGPT handoff dialog and dismiss with Escape.
+    // Dialog Escape handling: open Google Flow handoff dialog and dismiss with Escape.
     await handoffButton.click();
     const briefDialog = page.locator("dialog.sf-dialog[open]", {
-      has: page.getByRole("heading", { name: "Take the story to ChatGPT." }),
+      has: page.getByRole("heading", { name: "Google Flow & Gemini handoff" }),
     });
     await expect(briefDialog).toBeVisible();
     await briefDialog.getByRole("button", { name: "Close dialog" }).focus();
@@ -652,7 +652,7 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
     await expect(page.locator("dialog.sf-dialog[open]")).toHaveCount(0);
   });
 
-  test("interactive forced-click onboarding tutorial guides creating and opening a new episode", async ({
+  test("interactive forced-click onboarding tutorial guides building and exporting 1 Short", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
@@ -660,39 +660,65 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
     await installMockedCloudAndDaemon(page, emptyWorkspace);
 
     await page.goto("/");
-    await expect(page.getByText("Step 1 / 6")).toBeVisible();
-    await expect(page.getByText("Click New idea to start a video.")).toBeVisible();
+    await expect(page.getByText("Step 1 / 10")).toBeVisible();
+    await expect(page.getByText("Click New idea to start your Short.")).toBeVisible();
 
     // Clicking outside the highlighted control must not dismiss or advance step 1.
     await page.locator(".sf-tour-scrim").first().click({ force: true });
-    await expect(page.getByText("Step 1 / 6")).toBeVisible();
+    await expect(page.getByText("Step 1 / 10")).toBeVisible();
 
     // Step 1 -> click New idea.
     await page.getByRole("button", { name: "New idea" }).click();
-    await expect(page.getByText("Step 2 / 6")).toBeVisible();
+    await expect(page.getByText("Step 2 / 10")).toBeVisible();
 
-    // Step 2 -> type a working title, then click Next step.
+    // Step 2 -> type working title, then Next step.
     await page.getByLabel("Working title").fill("My First Guided Short");
     await page.getByRole("button", { name: "Next step" }).click();
-    await expect(page.getByText("Step 3 / 6")).toBeVisible();
+    await expect(page.getByText("Step 3 / 10")).toBeVisible();
 
     // Step 3 -> click Create idea.
     await page.getByRole("button", { name: "Create idea" }).click();
-    await expect(page.getByText("Step 4 / 6")).toBeVisible();
+    await expect(page.getByText("Step 4 / 10")).toBeVisible();
 
-    // Step 4 -> Storyboard tab.
+    // Step 4 -> write opening hook, then Next step.
+    await page
+      .getByLabel("Opening hook")
+      .fill("Why do astronauts float if gravity is still pulling them?");
+    await page.getByRole("button", { name: "Next step" }).click();
+    await expect(page.getByText("Step 5 / 10")).toBeVisible();
+
+    // Step 5 -> Storyboard tab.
     await page.getByRole("tab", { name: "Storyboard" }).click();
-    await expect(page.getByText("Step 5 / 6")).toBeVisible();
+    await expect(page.getByText("Step 6 / 10")).toBeVisible();
 
-    // Step 5 -> Dreamina prompts tab (contains Google Flow & Google Flow Music).
-    await page.getByRole("tab", { name: "Dreamina prompts" }).click();
+    // Step 6 -> Flow & Music tab (contains Google Flow / Veo & Google Flow Music / Lyria).
+    await page.getByRole("tab", { name: "Flow & Music" }).click();
     await expect(
       page.getByRole("heading", { name: "Google Flow Music / Lyria" }),
     ).toBeVisible();
-    await expect(page.getByText("Step 6 / 6")).toBeVisible();
+    await expect(page.getByText("Step 7 / 10")).toBeVisible();
 
-    // Step 6 -> Rough cut & CapCut tab completes the tour.
+    // Step 7 -> copy Google Flow / Veo prompt pack.
+    await page
+      .getByRole("button", { name: "Copy Google Flow / Veo prompt pack" })
+      .click();
+    await expect(page.getByText("Step 8 / 10")).toBeVisible();
+
+    // Step 8 -> Rough cut & CapCut tab.
     await page.getByRole("tab", { name: "Rough cut & CapCut" }).click();
+    await expect(page.getByText("Step 9 / 10")).toBeVisible();
+
+    // Step 9 -> Add clip to timeline.
+    await page.getByRole("button", { name: "Add clip" }).click();
+    await expect(page.getByLabel("Clip 1 label")).toBeVisible();
+    await expect(page.getByText("Step 10 / 10")).toBeVisible();
+
+    // Step 10 -> Export Manifest JSON completes the tutorial with a real download.
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Manifest JSON" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toContain("my-first-guided-short");
     await expect(page.locator(".sf-tour-root")).toHaveCount(0);
     await expect(page.getByText(/Tutorial complete/)).toBeVisible();
   });

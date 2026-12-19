@@ -3,7 +3,6 @@
 import {
   ArrowRight,
   CheckCircle2,
-  Copy,
   Download,
   ExternalLink,
   FileUp,
@@ -13,7 +12,7 @@ import {
   ShieldCheck,
   Upload,
 } from "lucide-react";
-import { useEffect, useState, type RefObject } from "react";
+import { useState, type RefObject } from "react";
 import type { DaemonState, SyncStatus } from "@/lib/client/studio-provider";
 import type { Workspace } from "@/lib/domain";
 import {
@@ -21,20 +20,12 @@ import {
   ErrorMessage,
   Field,
   SectionHeading,
-  copyText,
   downloadJson,
   errorText,
   type Notify,
 } from "./ui";
 
 type ChannelProfile = Workspace["channel"];
-
-type CompanionGrant = {
-  clientId: string;
-  name: string;
-  grantedAt: string;
-  scopes: string[];
-};
 
 const SYNC_STATUS_LABELS: Record<SyncStatus, string> = {
   synced: "Synced",
@@ -130,275 +121,6 @@ export function ChannelProfileSection({
   );
 }
 
-function CompanionConnections({ notify }: { notify: Notify }) {
-  const [grants, setGrants] = useState<CompanionGrant[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [available, setAvailable] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [revoking, setRevoking] = useState<string | null>(null);
-
-  const load = async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const response = await fetch("/api/companion/status", {
-        cache: "no-store",
-        credentials: "same-origin",
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(
-          data.error || "The companion grants could not be loaded.",
-        );
-      }
-      setAvailable(data.available === true);
-      setGrants(Array.isArray(data.grants) ? data.grants : []);
-      setMessage(data.message || "");
-    } catch (cause) {
-      setError(errorText(cause));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    let disposed = false;
-    void fetch("/api/companion/status", {
-      cache: "no-store",
-      credentials: "same-origin",
-    })
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(
-            data.error || "The companion grants could not be loaded.",
-          );
-        }
-        return data;
-      })
-      .then((data) => {
-        if (!disposed) {
-          setAvailable(data.available === true);
-          setGrants(Array.isArray(data.grants) ? data.grants : []);
-          setMessage(data.message || "");
-        }
-      })
-      .catch((cause) => {
-        if (!disposed) setError(errorText(cause));
-      })
-      .finally(() => {
-        if (!disposed) setLoading(false);
-      });
-    return () => {
-      disposed = true;
-    };
-  }, []);
-
-  const revoke = async (grant: CompanionGrant) => {
-    if (
-      !window.confirm(
-        `Revoke ${grant.name || "this companion"} access? Refresh and reconnection will require new consent. An existing access token can remain valid until it expires.`,
-      )
-    ) {
-      return;
-    }
-    setRevoking(grant.clientId);
-    setError("");
-    try {
-      const response = await fetch("/api/companion/status", {
-        method: "DELETE",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientId: grant.clientId }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(
-          data.error || "This companion authorization could not be revoked.",
-        );
-      }
-      setGrants((items) =>
-        items.filter((item) => item.clientId !== grant.clientId),
-      );
-      notify(
-        "Companion authorization revoked. Existing access tokens may remain valid until expiry.",
-      );
-    } catch (cause) {
-      setError(errorText(cause));
-    } finally {
-      setRevoking(null);
-    }
-  };
-
-  return (
-    <div className="form-section companion-connections">
-      <SectionHeading
-        title="Authorized companions"
-        info="Manage apps permitted to access this workspace. Authorization does not imply an active ChatGPT or Dreamina browser session."
-        action={
-          <Button
-            variant="ghost"
-            size="sm"
-            onPress={() => {
-              void load();
-            }}
-            isDisabled={loading}
-          >
-            <RefreshCw size={14} aria-hidden="true" /> Refresh
-          </Button>
-        }
-      />
-      {loading && (
-        <p className="field-hint" role="status">
-          Checking authorized companions…
-        </p>
-      )}
-      {error && <ErrorMessage error={error} />}
-      {!loading && !error && !grants.length && (
-        <p className="inline-empty">
-          {available
-            ? "No companion authorizations yet. Connect Videlity from ChatGPT to get started."
-            : message ||
-              "Enable the Supabase OAuth server before connecting a companion."}
-        </p>
-      )}
-      {grants.map((grant) => (
-        <div className="companion-grant" key={grant.clientId}>
-          <div>
-            <h4>{grant.name || "Unnamed companion"}</h4>
-            <p className="tabular-nums">
-              Authorized · Granted{" "}
-              {new Date(grant.grantedAt).toLocaleDateString("en-US")}
-            </p>
-            <span className="field-hint">{grant.scopes.join(" · ")}</span>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            isDisabled={revoking !== null}
-            onPress={() => {
-              void revoke(grant);
-            }}
-          >
-            {revoking === grant.clientId ? "Revoking…" : "Revoke access"}
-          </Button>
-        </div>
-      ))}
-      <p className="field-hint">
-        Revoking removes the OAuth grant and refresh sessions. Signing out of
-        Videlity does not revoke companion grants.
-      </p>
-    </div>
-  );
-}
-
-export function CompanionSetupSection({
-  origin,
-  notify,
-}: {
-  origin: string;
-  notify: Notify;
-}) {
-  const mcpUrl = `${origin}/api/mcp`;
-  return (
-    <section className="settings-section" id="companion-setup">
-      <SectionHeading
-        title="ChatGPT Plus companion"
-        info="Connect Videlity as a custom MCP tool inside your own ChatGPT Plus session without a separately billed OpenAI API key."
-      />
-      <div className="copy-code">
-        <code>{mcpUrl}</code>
-        <Button
-          variant="ghost"
-          isIconOnly
-          aria-label="Copy MCP server URL"
-          onPress={() => {
-            void copyText(mcpUrl, notify);
-          }}
-        >
-          <Copy size={15} aria-hidden="true" />
-        </Button>
-      </div>
-      <div className="button-row settings-action-row">
-        <a
-          className="button accent-button"
-          href="https://chatgpt.com/"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Open ChatGPT <ExternalLink size={15} aria-hidden="true" />
-        </a>
-        <a
-          className="text-link"
-          href="https://developers.openai.com/api/docs/guides/custom-mcp-server"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Official connection guide <ArrowRight size={14} aria-hidden="true" />
-        </a>
-      </div>
-
-      <CompanionConnections notify={notify} />
-
-      <details className="sf-details">
-        <summary>Setup guide &amp; session boundary</summary>
-        <div className="sf-details-body">
-          <p className="field-hint">
-            You sign in on ChatGPT, select Videlity, and run Dreamina inside
-            your own authorized session. Videlity receives reported progress and
-            outputs without embedding ChatGPT or inheriting its memories.
-          </p>
-          <ol className="setup-steps">
-            <li>
-              <span>01</span>
-              <div>
-                <strong>Configure your private workspace</strong>
-                <p>
-                  Fill the Supabase environment variables in{" "}
-                  <code>.virtual.env</code>, run the migration, and restrict
-                  Google sign-in to approved emails.
-                </p>
-              </div>
-            </li>
-            <li>
-              <span>02</span>
-              <div>
-                <strong>Enable the Supabase OAuth server</strong>
-                <p>
-                  Enable the OAuth 2.1 server and dynamic client registration in
-                  Supabase Auth with <code>/connect/consent</code> as the
-                  authorization consent path.
-                </p>
-              </div>
-            </li>
-            <li>
-              <span>03</span>
-              <div>
-                <strong>Add your companion to ChatGPT</strong>
-                <p>
-                  Open ChatGPT → Plugins → Add custom MCP server, paste{" "}
-                  <code>{mcpUrl}</code>, and approve access with OAuth.
-                </p>
-              </div>
-            </li>
-            <li>
-              <span>04</span>
-              <div>
-                <strong>Send a production brief</strong>
-                <p>
-                  Open an episode, copy its ChatGPT handoff, and have your
-                  companion pull the brief and report real outputs back here.
-                </p>
-              </div>
-            </li>
-          </ol>
-        </div>
-      </details>
-    </section>
-  );
-}
-
 export function GoogleFlowSection() {
   return (
     <section className="settings-section" id="google-flow-setup">
@@ -439,7 +161,7 @@ export function GoogleFlowSection() {
               <div>
                 <strong>Build a Flow / Veo prompt pack</strong>
                 <p>
-                  Open an episode → <strong>Dreamina prompts</strong> →{" "}
+                  Open an episode → <strong>Flow &amp; Music</strong> →{" "}
                   <strong>AI Scenes &amp; Google Flow / Veo Takes</strong>,
                   choose <code>Google Flow / Veo</code> per scene, and copy the
                   prompt pack.
@@ -516,7 +238,7 @@ export function GoogleFlowMusicSection() {
               <div>
                 <strong>Plan music cues in the episode studio</strong>
                 <p>
-                  Open an episode → <strong>Dreamina prompts</strong> →{" "}
+                  Open an episode → <strong>Flow &amp; Music</strong> →{" "}
                   <strong>Google Flow Music / Lyria</strong>, add cues, and copy
                   the music prompt pack.
                 </p>
@@ -720,7 +442,7 @@ export function HybridDaemonSection({
       )}
       <p className="field-hint">
         <HardDrive size={12} aria-hidden="true" /> The daemon never receives
-        Supabase secret keys, Google OAuth refresh tokens, or ChatGPT cookies.
+        Supabase secret keys or Google OAuth refresh tokens.
       </p>
     </section>
   );

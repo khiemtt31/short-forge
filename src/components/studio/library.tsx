@@ -1054,7 +1054,7 @@ function CharacterDialog({
       title={
         character ? `${character.name}, in detail.` : "Meet your next character."
       }
-      description="These notes and linked references become part of the ChatGPT production brief."
+      description="These notes and linked references become part of your production brief."
       onClose={close}
       wide
       busy={isSaving}

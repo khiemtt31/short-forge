@@ -689,7 +689,7 @@ function DaemonMediaPanel({
         description={
           daemon?.connected
             ? `Connected to ${daemon.rootDir || daemon.url} · FFmpeg ${daemon.ffmpegAvailable ? "ready" : "missing"} · FFprobe ${daemon.ffprobeAvailable ? "ready" : "missing"}`
-            : "Local disk files (>100 MB masters, raw Veo/Dreamina takes, and FFmpeg proxies) require your loopback daemon."
+            : "Local disk files (>100 MB masters, raw Veo/Flow takes, and FFmpeg proxies) require your loopback daemon."
         }
         action={
           daemon?.connected ? (

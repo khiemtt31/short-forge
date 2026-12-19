@@ -71,8 +71,8 @@ describe("multi-format video editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save episode" }));
     expect(studio.updateWorkspace).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Dreamina prompts" }));
-    expect((screen.getByLabelText("Dreamina Part 1 prompt") as HTMLTextAreaElement).value).toBe(episode.dreamina.part1);
+    fireEvent.click(screen.getByRole("tab", { name: "Flow & Music" }));
+    expect((screen.getByLabelText("Flow Shot 1 prompt") as HTMLTextAreaElement).value).toBe(episode.dreamina.part1);
     expect((screen.getByLabelText("Scene 1 prompt") as HTMLTextAreaElement).value).toBe(episode.dreamina.segments[0].prompt);
     fireEvent.click(screen.getByRole("tab", { name: "Creative brief" }));
     fireEvent.change(screen.getByLabelText("Video format"), { target: { value: "long_form" } });
@@ -89,7 +89,7 @@ describe("multi-format video editor", () => {
     const episode = createEpisode("Scenes", undefined, "long_form");
     episode.dreamina.segments = [];
     editor(episode);
-    fireEvent.click(screen.getByRole("tab", { name: "Dreamina prompts" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Flow & Music" }));
     fireEvent.click(screen.getByRole("button", { name: "Add scene prompt" }));
     fireEvent.change(screen.getByLabelText("Scene 1 label"), { target: { value: "The discovery" } });
     fireEvent.change(screen.getByLabelText("Scene 1 prompt"), { target: { value: "16:9, approved cast, a supported-length shot." } });
@@ -101,7 +101,7 @@ describe("multi-format video editor", () => {
     expect(studio.updateWorkspace.mock.calls[0][0].episodes[0].dreamina.segments).toEqual([
       expect.objectContaining({ label: "The discovery", prompt: "16:9, approved cast, a supported-length shot." }),
     ]);
-    expect(screen.getByRole("tab", { name: "Dreamina prompts" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "Flow & Music" }).getAttribute("aria-selected")).toBe("true");
     confirm.mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: "Remove scene prompt 1" }));
     expect(screen.queryByLabelText("Scene 1 prompt")).toBeNull();

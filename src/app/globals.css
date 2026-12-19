@@ -4747,6 +4747,22 @@ button.sync-conflict:hover {
   margin-top: 10px;
 }
 
+.sf-tour-progress {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--surface-tertiary);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.sf-tour-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--sf-coral);
+  transition: width 180ms ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sf-tour-ring {
     animation: none;

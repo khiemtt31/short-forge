@@ -371,6 +371,7 @@ export function RoughCutEditor({
           <Button
             variant="secondary"
             size="sm"
+            data-tour="roughcut-add-clip"
             isDisabled={roughCut.clips.length >= 500}
             onPress={addClip}
           >
@@ -648,7 +649,7 @@ function RoughCutClipCard({
         <Field
           label={`Clip ${index + 1} take version`}
           value={clip.takeVersion ?? ""}
-          placeholder="Veo Take 2, Dreamina v1…"
+          placeholder="Veo Take 2, Flow v1…"
           maxLength={100}
           onChange={(value) =>
             onUpdate({ takeVersion: value.trim() ? value : undefined })
@@ -807,6 +808,7 @@ function CapCutExportSection({
             <Button
               variant="secondary"
               size="sm"
+              data-tour="roughcut-export-manifest"
               onPress={() =>
                 downloadJson(
                   buildCapCutManifest(episode, workspace),

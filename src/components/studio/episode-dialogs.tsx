@@ -33,12 +33,12 @@ export function BriefDialog({
   onClose: () => void;
 }) {
   const brief = buildProductionBrief(episode, workspace);
-  const prompt = `Use my Videlity companion to work on episode ${episode.id}. First read the episode and channel resources. Help me refine the idea, verify the facts, and prepare detailed execution. Use Dreamina only through my separately authorized session and ask before spending credits. Report progress and return real outputs to Videlity.\n\n${brief}`;
+  const prompt = `Review this Videlity production brief for episode ${episode.id}. Help refine the concept, verify sources, and prepare final Google Flow / Veo shots and Google Flow Music cues.\n\n${brief}`;
 
   return (
     <Dialog
-      title="Take the story to ChatGPT."
-      description="Use your own ChatGPT Plus session, with the context you choose to share."
+      title="Google Flow & Gemini handoff"
+      description="Copy this brief into Google Gemini or use its shots directly in Google Flow and Flow Music."
       onClose={onClose}
       wide
     >
@@ -46,31 +46,31 @@ export function BriefDialog({
         <div className="info-callout">
           <Save size={17} />
           <p>
-            This preview includes unsaved edits. Save the episode before asking
-            the companion to fetch it.
+            This preview includes unsaved edits. Save the episode to keep your
+            workspace in sync.
           </p>
         </div>
       )}
       <div className="handoff-steps">
         <div>
           <span>1</span>
-          <p>Connect the Videlity companion from Channel &amp; settings.</p>
+          <p>Copy this brief below.</p>
         </div>
         <div>
           <span>2</span>
-          <p>Copy this brief, open ChatGPT, and select your companion.</p>
+          <p>Refine scripts in Gemini or generate shots in Google Flow.</p>
         </div>
         <div>
           <span>3</span>
           <p>
-            Brainstorm or produce with Dreamina there. Ask the companion to
-            report the result here.
+            Save finished MP4/audio takes back into Videlity and assemble your
+            rough cut.
           </p>
         </div>
       </div>
       <textarea
         className="brief-preview"
-        aria-label="ChatGPT production handoff"
+        aria-label="Google Flow production handoff"
         readOnly
         value={prompt}
         rows={14}
@@ -85,17 +85,25 @@ export function BriefDialog({
           <Copy size={16} /> Copy complete handoff
         </Button>
         <a
-          className="button accent-button"
-          href="https://chatgpt.com/"
+          className="button button-secondary"
+          href="https://gemini.google.com/"
           target="_blank"
           rel="noopener noreferrer"
         >
-          Open ChatGPT <ExternalLink size={16} />
+          Open Gemini <ExternalLink size={16} />
+        </a>
+        <a
+          className="button accent-button"
+          href="https://flow.google"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open Google Flow <ExternalLink size={16} />
         </a>
       </div>
       <p className="field-hint">
-        ChatGPT and Dreamina keep their own sign-in sessions. Videlity does not
-        receive their passwords, cookies, or browser session.
+        Google Flow, Flow Music, and Gemini keep their own sign-in sessions.
+        Videlity never accesses passwords, cookies, or consumer session tokens.
       </p>
     </Dialog>
   );

@@ -10,6 +10,7 @@ import {
   FileCheck2,
   Film,
   Lightbulb,
+  MoreHorizontal,
   Save,
   Scissors,
   Sparkles,
@@ -80,6 +81,38 @@ export function EpisodeEditor({
   const [briefOpen, setBriefOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [queuing, setQueuing] = useState(false);
+  const [readinessHovered, setReadinessHovered] = useState(false);
+  const [readinessPinned, setReadinessPinned] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const readinessRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const readinessOpen = readinessHovered || readinessPinned;
+
+  useEffect(() => {
+    if (!readinessPinned && !menuOpen) return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setReadinessPinned(false);
+        setReadinessHovered(false);
+        setMenuOpen(false);
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (readinessPinned && !readinessRef.current?.contains(target)) {
+        setReadinessPinned(false);
+      }
+      if (menuOpen && !menuRef.current?.contains(target)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [readinessPinned, menuOpen]);
 
   // Refresh pristine content without remounting the editor or resetting its tab.
   // A changed server prop must never replace an unsaved local draft unless a
@@ -138,7 +171,7 @@ export function EpisodeEditor({
           ["beats", "durationSeconds"].includes(String(issue.path[0])),
         )
         .map((issue) => `${issue.path.join(" → ")}: ${issue.message}`);
-  const activeRun = runs.find(
+  const hasActiveRun = runs.some(
     (run) =>
       run.episodeId === episode.id &&
       ["queued", "in_progress"].includes(run.status),
@@ -222,6 +255,12 @@ export function EpisodeEditor({
     document.getElementById(`tab-${next}`)?.focus();
   };
 
+  const totalReadinessChecks = 7 + validationIssues.length;
+  const passedReadinessChecks = Math.max(
+    0,
+    totalReadinessChecks - issues.length,
+  );
+
   return (
     <>
       <button className="back-link" onClick={onClose}>
@@ -229,33 +268,163 @@ export function EpisodeEditor({
       </button>
 
       <div className="page-heading episode-editor-heading">
-        <div>
-          <span className="field-hint">
+        <h1>{draft.title}</h1>
+      </div>
+
+      <div className="editor-sticky-bar" role="region" aria-label="Episode status and actions">
+        <div className="editor-sticky-meta">
+          <Status value={draft.status} />
+          <span className="editor-format-meta tabular-nums">
             {settings.label} · {draft.aspectRatio} ·{" "}
             {formatDuration(draft.durationSeconds)}
           </span>
-          <h1>{draft.title}</h1>
-          <div className="editor-subtitle">
-            <Status value={draft.status} />
-            <span className={dirty ? "unsaved" : "muted"}>
-              {dirty ? "● Unsaved changes" : "All changes saved"}
-            </span>
-          </div>
+          <span className={dirty ? "unsaved" : "muted"}>
+            {dirty ? "● Unsaved changes" : "All changes saved"}
+          </span>
         </div>
-        <div className="button-row">
-          <Button variant="secondary" onPress={() => setBriefOpen(true)}>
-            <ExternalLink size={16} /> Google Flow handoff
-          </Button>
+
+        <div className="editor-sticky-actions">
+          <div
+            ref={readinessRef}
+            className="readiness-popover-wrap"
+            onMouseEnter={() => setReadinessHovered(true)}
+            onMouseLeave={() => setReadinessHovered(false)}
+          >
+            <button
+              type="button"
+              className={`readiness-pill ${issues.length === 0 ? "is-ready" : ""}`}
+              aria-expanded={readinessOpen}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setMenuOpen(false);
+                setReadinessPinned((open) => !open);
+              }}
+            >
+              <i aria-hidden="true" />
+              <span className="tabular-nums">
+                {passedReadinessChecks}/{totalReadinessChecks} Ready
+              </span>
+            </button>
+
+            {readinessOpen && (
+              <div
+                className="readiness-popover"
+                role="dialog"
+                aria-label="Production readiness checklist"
+              >
+                <div className="readiness-popover-head">
+                  <strong>Readiness</strong>
+                  <span className="tabular-nums">
+                    {passedReadinessChecks}/{totalReadinessChecks}
+                  </span>
+                </div>
+                {issues.length ? (
+                  <ul>
+                    {issues.map((issue, index) => (
+                      <li key={`${index}-${issue}`}>
+                        <span aria-hidden="true" />
+                        {issue}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="readiness-done">
+                    <CheckCircle2 size={15} aria-hidden="true" />
+                    All essentials covered
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           <Button
-            className="accent-button"
+            variant="secondary"
+            size="sm"
             onPress={() => {
               void save();
             }}
             isDisabled={isSaving || !dirty}
           >
-            <Save size={16} />
+            <Save size={15} />
             {isSaving ? "Saving…" : "Save episode"}
           </Button>
+
+          <Button
+            className="accent-button"
+            size="sm"
+            aria-label={
+              hasActiveRun
+                ? "Already in production"
+                : queuing
+                  ? "Queuing…"
+                  : "Queue production"
+            }
+            isDisabled={
+              issues.length > 0 || hasActiveRun || queuing || isSaving
+            }
+            onPress={() => {
+              void queue();
+            }}
+          >
+            <Clapperboard size={15} />
+            {hasActiveRun ? "In queue" : queuing ? "Queuing…" : "Queue"}
+          </Button>
+
+          <div ref={menuRef} className="editor-overflow-wrap">
+            <Button
+              variant="ghost"
+              size="sm"
+              isIconOnly
+              aria-label="Episode actions"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onPress={() => {
+                setReadinessPinned(false);
+                setReadinessHovered(false);
+                setMenuOpen((open) => !open);
+              }}
+            >
+              <MoreHorizontal size={17} aria-hidden="true" />
+            </Button>
+
+            {menuOpen && (
+              <div className="editor-overflow-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setBriefOpen(true);
+                  }}
+                >
+                  <ExternalLink size={14} aria-hidden="true" />
+                  Preview handoff
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setTemplateOpen(true);
+                  }}
+                >
+                  <Copy size={14} aria-hidden="true" />
+                  Save as template
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    downloadJson(draft, `${safeSlug(draft.title)}.json`);
+                  }}
+                >
+                  <Download size={14} aria-hidden="true" />
+                  Export episode JSON
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -331,20 +500,6 @@ export function EpisodeEditor({
             )}
           </div>
         </div>
-
-        <EpisodeAside
-          draft={draft}
-          formatLabel={settings.label}
-          issues={issues}
-          hasActiveRun={Boolean(activeRun)}
-          queuing={queuing}
-          isSaving={isSaving}
-          onQueue={() => {
-            void queue();
-          }}
-          onOpenBrief={() => setBriefOpen(true)}
-          onOpenTemplate={() => setTemplateOpen(true)}
-        />
       </div>
 
       {briefOpen && (
@@ -364,98 +519,5 @@ export function EpisodeEditor({
         />
       )}
     </>
-  );
-}
-
-function EpisodeAside({
-  draft,
-  formatLabel,
-  issues,
-  hasActiveRun,
-  queuing,
-  isSaving,
-  onQueue,
-  onOpenBrief,
-  onOpenTemplate,
-}: {
-  draft: Episode;
-  formatLabel: string;
-  issues: string[];
-  hasActiveRun: boolean;
-  queuing: boolean;
-  isSaving: boolean;
-  onQueue: () => void;
-  onOpenBrief: () => void;
-  onOpenTemplate: () => void;
-}) {
-  return (
-    <aside className="editor-aside">
-      <section className="readiness-card">
-        <div className="readiness-head">
-          <span className="toolkit-icon orange">
-            <Clapperboard size={22} />
-          </span>
-          <span className="field-hint">Production readiness</span>
-        </div>
-        <h3>
-          {issues.length
-            ? "A few pieces to put in place."
-            : "Ready when you are."}
-        </h3>
-        <p>
-          {issues.length
-            ? "Give your companion everything it needs for a consistent result."
-            : "The brief has the essentials. You’re in charge of the final go-ahead."}
-        </p>
-        <p className="readiness-count">
-          {issues.length ? `${issues.length} items to review` : formatLabel}
-        </p>
-        {issues.length ? (
-          <ul>
-            {issues.map((issue, index) => (
-              <li key={`${index}-${issue}`}>
-                <span />
-                {issue}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <div className="readiness-done">
-            <CheckCircle2 size={17} /> All essentials covered
-          </div>
-        )}
-        <Button
-          className="accent-button"
-          fullWidth
-          isDisabled={issues.length > 0 || hasActiveRun || queuing || isSaving}
-          onPress={onQueue}
-        >
-          <Clapperboard size={16} />
-          {hasActiveRun
-            ? "Already in production"
-            : queuing
-              ? "Queuing…"
-              : "Queue production"}
-        </Button>
-      </section>
-
-      <div className="aside-actions">
-        <Button variant="ghost" fullWidth onPress={onOpenBrief}>
-          <ExternalLink size={15} /> Preview handoff
-        </Button>
-        <Button variant="ghost" fullWidth onPress={onOpenTemplate}>
-          <Copy size={15} /> Save as template
-        </Button>
-        <Button
-          variant="ghost"
-          fullWidth
-          onPress={() =>
-            downloadJson(draft, `${safeSlug(draft.title)}.json`)
-          }
-        >
-          <Download size={15} /> Export episode JSON
-        </Button>
-      </div>
-    </aside>
   );
 }

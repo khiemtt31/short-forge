@@ -582,11 +582,11 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
       page.getByRole("heading", { name: "Mars Gravity Oops" }),
     ).toBeVisible();
 
-    // Tab from Google Flow handoff button directly into the active tab in the tablist.
-    const handoffButton = page.getByRole("button", {
-      name: "Google Flow handoff",
+    // Tab from the Episode actions (•••) button in the sticky bar directly into the active tab in the tablist.
+    const actionsButton = page.getByRole("button", {
+      name: "Episode actions",
     });
-    await handoffButton.focus();
+    await actionsButton.focus();
     await page.keyboard.press("Tab");
     await expect
       .poll(() => page.evaluate(() => document.activeElement?.id))
@@ -641,8 +641,9 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
     );
     expect(insidePanel).toBe(true);
 
-    // Dialog Escape handling: open Google Flow handoff dialog and dismiss with Escape.
-    await handoffButton.click();
+    // Dialog Escape handling: open Preview handoff via the ••• menu and dismiss with Escape.
+    await actionsButton.click();
+    await page.getByRole("menuitem", { name: "Preview handoff" }).click();
     const briefDialog = page.locator("dialog.sf-dialog[open]", {
       has: page.getByRole("heading", { name: "Google Flow & Gemini handoff" }),
     });
@@ -691,10 +692,13 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
     await page.getByRole("tab", { name: "Storyboard" }).click();
     await expect(page.getByText("Step 6 / 10")).toBeVisible();
 
-    // Step 6 -> Flow & Music tab (contains Google Flow / Veo & Google Flow Music / Lyria).
+    // Step 6 -> Flow & Music tab (contains single-row Scenes & Music sections).
     await page.getByRole("tab", { name: "Flow & Music" }).click();
     await expect(
-      page.getByRole("heading", { name: "Google Flow Music / Lyria" }),
+      page.getByRole("heading", { name: "Scenes", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Music", exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Step 7 / 10")).toBeVisible();
 

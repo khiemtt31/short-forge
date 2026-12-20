@@ -13,7 +13,7 @@ const siteUrl = getSiteUrl();
 const googleVerification = getGoogleSiteVerification();
 
 export const viewport: Viewport = {
-  themeColor: "#090708",
+  themeColor: "#0F0F11",
   colorScheme: "dark",
 };
 

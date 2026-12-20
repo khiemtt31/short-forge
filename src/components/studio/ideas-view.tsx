@@ -179,7 +179,7 @@ function EpisodeIdeaCard({
         <p>
           {episode.hook ||
             episode.concept ||
-            "Every great story starts with a little curiosity. Add your hook and see where it goes."}
+            "No hook or concept yet."}
         </p>
 
         <div className="episode-card-foot">

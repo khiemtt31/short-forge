@@ -35,6 +35,7 @@ import {
   Field,
   SectionHeading,
   SelectField,
+  Tooltip,
   copyText,
   errorText,
   humanize,
@@ -390,48 +391,62 @@ export function AiScenesSection({
   return (
     <div className="form-section ai-takes">
       <SectionHeading
-        title="AI Scenes & Google Flow / Veo Takes"
-        info="Plan scenes for your authorized Google Flow / Veo session (flow.google) or optional server-side GEMINI_API_KEY, and compare multiple takes per scene."
+        title="Scenes"
+        info="Plan scenes for your authorized Google Flow / Veo session (flow.google) or optional server-side GEMINI_API_KEY, and compare takes."
         action={
-          <div className="button-row">
-            <a
-              className="button button-sm button-ghost"
-              href="https://flow.google"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Open Flow <ExternalLink size={14} />
-            </a>
+          <div className="button-row single-row-actions">
+            <Tooltip label="Open Google Flow">
+              <a
+                className="button button-sm button-ghost icon-action-btn"
+                href="https://flow.google"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Open Google Flow"
+              >
+                <ExternalLink size={15} aria-hidden="true" />
+              </a>
+            </Tooltip>
+            <Tooltip label="Copy prompt pack" align="right">
+              <Button
+                variant="ghost"
+                size="sm"
+                isIconOnly
+                data-tour="copy-flow-pack"
+                aria-label="Copy Google Flow / Veo prompt pack"
+                onPress={() => {
+                  void copyText(
+                    buildGoogleFlowPromptPack(episode, workspace),
+                    notify,
+                  );
+                }}
+              >
+                <Copy size={15} aria-hidden="true" />
+              </Button>
+            </Tooltip>
             <Button
               variant="secondary"
               size="sm"
-              data-tour="copy-flow-pack"
-              onPress={() => {
-                void copyText(
-                  buildGoogleFlowPromptPack(episode, workspace),
-                  notify,
-                );
-              }}
-            >
-              <Copy size={14} /> Copy Google Flow / Veo prompt pack
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
+              aria-label="Add AI scene"
               isDisabled={scenes.length >= 200}
               onPress={addAiScene}
             >
-              <Plus size={14} /> Add AI scene
+              <Plus size={14} aria-hidden="true" /> Add
             </Button>
           </div>
         }
       />
 
       {!scenes.length ? (
-        <p className="inline-empty">
-          No AI scenes yet. Add a scene to build Google Flow / Veo prompt packs,
-          call optional Gemini Veo API, or compare takes.
-        </p>
+        <div className="inline-empty-action">
+          <Button
+            variant="ghost"
+            size="sm"
+            isDisabled={scenes.length >= 200}
+            onPress={addAiScene}
+          >
+            <Plus size={15} aria-hidden="true" /> Add scene
+          </Button>
+        </div>
       ) : (
         <div className="ai-scene-list">
           {scenes.map((scene, index) => (

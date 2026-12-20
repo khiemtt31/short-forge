@@ -159,8 +159,8 @@ export function SaveTemplateDialog({
 
   return (
     <Dialog
-      title="Bottle the good formula."
-      description="Keep this episode’s structure, prompts, and creative direction for the next idea."
+      title="Save as template"
+      description="Reuse this episode’s structure and prompts for future episodes."
       onClose={close}
       busy={isSaving}
     >

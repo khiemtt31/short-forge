@@ -185,7 +185,7 @@ export function EpisodePromptsTab({
       {showLongFormPrompts && (
         <div className="form-section">
           <SectionHeading
-            title="Long-form scene prompts"
+            title="Scene prompts"
             info={
               draft.format === "long_form"
                 ? "Add at least one named scene and fill every scene prompt before production."
@@ -195,18 +195,25 @@ export function EpisodePromptsTab({
               <Button
                 variant="secondary"
                 size="sm"
+                aria-label="Add scene prompt"
                 isDisabled={draft.dreamina.segments.length >= 200}
                 onPress={addSegment}
               >
-                <Plus size={15} /> Add scene prompt
+                <Plus size={15} /> Add
               </Button>
             }
           />
           {!draft.dreamina.segments.length && (
-            <p className="inline-empty">
-              No scene prompts yet. Break your story into shots that can be
-              produced and assembled in your external workflow.
-            </p>
+            <div className="inline-empty-action">
+              <Button
+                variant="ghost"
+                size="sm"
+                isDisabled={draft.dreamina.segments.length >= 200}
+                onPress={addSegment}
+              >
+                <Plus size={15} aria-hidden="true" /> Add first scene
+              </Button>
+            </div>
           )}
           {draft.dreamina.segments.map((segment, index) => (
             <section
@@ -265,17 +272,18 @@ export function EpisodePromptsTab({
       )}
 
       <MentionField
-        label="Negative prompt & continuity constraints"
+        label="Constraints"
+        info={
+          draft.format === "short"
+            ? "The two planned clips total 20 seconds. Reconcile them with your storyboard, trims, and outro; the app does not automatically account for the difference."
+            : "Reconcile scene coverage, narration, transitions, and outro against the full storyboard."
+        }
+        infoLabel="About constraints and timing reconciliation"
         value={draft.dreamina.negativePrompt}
         workspace={workspace}
         onChange={(negativePrompt) => updateDreamina({ negativePrompt })}
         placeholder="No extra limbs, changing character design, random subtitles, watermarks…"
       />
-      <p className="field-hint">
-        {draft.format === "short"
-          ? "The two planned clips total 20 seconds. Reconcile them with your storyboard, trims, and outro; the app does not automatically account for the difference."
-          : "Reconcile scene coverage, narration, transitions, and outro against the full storyboard. Assemble and review the final video in your existing editing workflow."}
-      </p>
 
       <AiScenesSection
         episode={draft}

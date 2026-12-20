@@ -178,6 +178,36 @@ describe("multi-format video editor", () => {
     expect((screen.getByLabelText("Episode title") as HTMLInputElement).value).toBe("Newer draft title");
     expect(screen.getByText("● Unsaved changes")).toBeTruthy();
   });
+
+  it("renders sticky readiness popover, overflow actions, minimal empty states, and Constraints info", () => {
+    const episode = createEpisode("Compact UI check");
+    const { container } = editor(episode);
+
+    expect(container.querySelector(".editor-aside")).toBeNull();
+    const readinessPill = screen.getByRole("button", { name: /\/7 Ready/ });
+    expect(readinessPill).toBeTruthy();
+    fireEvent.click(readinessPill);
+    expect(
+      screen.getByRole("dialog", { name: "Production readiness checklist" }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Episode actions" }));
+    expect(screen.getByRole("menuitem", { name: "Preview handoff" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Save as template" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Export episode JSON" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Flow & Music" }));
+    expect(screen.getByRole("heading", { name: /^Scenes$/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^Music$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add scene" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add cue" })).toBeTruthy();
+    expect(screen.getByLabelText("Constraints")).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: "About constraints and timing reconciliation",
+      }),
+    ).toBeTruthy();
+  });
 });
 
 describe("channel draft recovery", () => {

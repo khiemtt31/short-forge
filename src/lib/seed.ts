@@ -10,7 +10,7 @@ export function createWorkspace(): Workspace {
   return {
     schemaVersion: 1,
     channel: {
-      name: "Oops Protocol",
+      name: "My Channel",
       tagline: "",
       description: "",
       audience: "",

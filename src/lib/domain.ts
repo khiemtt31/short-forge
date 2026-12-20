@@ -699,7 +699,7 @@ export function createEpisode(
   ).map((beat, index) => ({
     ...beat,
     id: crypto.randomUUID(),
-    visual: index === 5 ? "Reuse the approved Oops Protocol outro." : "",
+    visual: index === 5 ? "Reuse the approved channel outro." : "",
     dialogue: "",
     audio: "",
   }));

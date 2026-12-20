@@ -338,8 +338,8 @@ export function EpisodePublishingTab({
         }
         placeholder={
           draft.format === "short"
-            ? "#OopsProtocol #Science #Shorts"
-            : "#OopsProtocol #Science"
+            ? "#Shorts #Science"
+            : "#Science #Video"
         }
       />
       <div className="form-grid">

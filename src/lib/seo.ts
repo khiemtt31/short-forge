@@ -1,9 +1,9 @@
 export const DEFAULT_SITE_URL = "https://videlity.vercel.app";
 
 export const SITE_NAME = "Videlity";
-export const SITE_TITLE = "Videlity · Oops Protocol Production Hub";
+export const SITE_TITLE = "Videlity · Video Production Hub";
 export const SITE_DESCRIPTION =
-  "Videlity is the Oops Protocol creative production hub for YouTube Shorts and long-form videos—storyboards, cross-format Edit Hub bins, offline-first sync, rough-cut CapCut handoff, and AI scene workflows.";
+  "Videlity is a creative production hub for YouTube Shorts and long-form videos—storyboards, cross-format Edit Hub bins, offline-first sync, rough-cut CapCut handoff, and AI scene workflows.";
 
 function isLoopback(url: URL): boolean {
   return (
@@ -52,7 +52,7 @@ export function buildJsonLd(siteUrl: string) {
         "@type": "WebSite",
         "@id": `${siteUrl}/#website`,
         name: SITE_NAME,
-        alternateName: ["Videlity Studio", "Videlity · Oops Protocol"],
+        alternateName: ["Videlity Studio"],
         url: siteUrl,
         description: SITE_DESCRIPTION,
         inLanguage: "en",

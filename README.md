@@ -1,6 +1,6 @@
 # Videlity
 
-A private, English-only production hub for **Oops Protocol YouTube Shorts (`9:16`) and long-form (`16:9`) videos** — combining hybrid offline-first storage, centralized edit bins, a local FFmpeg companion daemon, rough-cut timeline + CapCut handoff, and multi-provider AI scene planning.
+A private, English-only production hub for **YouTube Shorts (`9:16`) and long-form (`16:9`) videos** — combining hybrid offline-first storage, centralized edit bins, a local FFmpeg companion daemon, rough-cut timeline + CapCut handoff, and multi-provider AI scene planning.
 
 Built with Next.js App Router, TypeScript, HeroUI, Motion, and Supabase, locked down to approved owner accounts (`OWNER_EMAIL`).
 

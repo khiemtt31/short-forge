@@ -24,7 +24,6 @@ export const metadata: Metadata = {
   applicationName: SITE_NAME,
   keywords: [
     "Videlity",
-    "Oops Protocol",
     "YouTube Shorts production hub",
     "long-form YouTube workflow",
     "video storyboard studio",

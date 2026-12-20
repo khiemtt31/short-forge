@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Videlity · Oops Protocol Production Hub";
+export const alt = "Videlity · Video Production Hub";
 export const size = {
   width: 1200,
   height: 630,
@@ -74,9 +74,8 @@ export default function OpenGraphImage() {
               color: "#c6b0b5",
             }}
           >
-            Oops Protocol production hub for YouTube Shorts and long-form
-            videos — storyboards, Edit Hub bins, offline sync, and CapCut
-            handoff.
+            Production hub for YouTube Shorts and long-form videos —
+            storyboards, Edit Hub bins, offline sync, and CapCut handoff.
           </div>
         </div>
 
@@ -93,7 +92,7 @@ export default function OpenGraphImage() {
         >
           <div style={{ display: "flex" }}>videlity.vercel.app</div>
           <div style={{ display: "flex", color: "#ff7480" }}>
-            Oops Protocol · English Workspace
+            Videlity · English Workspace
           </div>
         </div>
       </div>

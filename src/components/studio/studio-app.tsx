@@ -678,7 +678,7 @@ function StudioApp() {
 
             <footer className="studio-footer">
               <span>Videlity</span>
-              <span>Oops Protocol · English workspace</span>
+              <span>English workspace</span>
             </footer>
           </main>
         </div>
@@ -864,7 +864,7 @@ function StudioSidebar({
         onMouseLeave={hideRailTip}
       >
         <div className="channel-avatar" aria-hidden="true">
-          op
+          {(channelName.trim().slice(0, 2) || "vs").toLowerCase()}
           <span />
         </div>
         <div className="sidebar-label-wrap">
@@ -1193,9 +1193,8 @@ function Welcome({
             <em>Make the video.</em>
           </h1>
           <p>
-            Sign in with an approved Google account to manage Oops Protocol
-            scripts, assets, storyboards, and production runs in one private
-            Supabase workspace.
+            Sign in with an approved Google account to manage scripts, assets,
+            storyboards, and production runs in one private Supabase workspace.
           </p>
 
           <div className="welcome-actions">
@@ -1241,7 +1240,7 @@ function Welcome({
       </main>
 
       <footer className="welcome-footer">
-        Oops Protocol · English workspace
+        Videlity · English workspace
       </footer>
     </div>
   );

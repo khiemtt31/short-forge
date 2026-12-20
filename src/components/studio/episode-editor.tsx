@@ -304,6 +304,7 @@ export function EpisodeEditor({
             {tab === "storyboard" && (
               <EpisodeStoryboardTab
                 draft={draft}
+                workspace={workspace}
                 timingIssues={timingIssues}
                 notify={notify}
                 onPatch={set}

@@ -902,4 +902,73 @@ describe("Unsaved modal draft close confirmation", () => {
       (screen.getByLabelText("Clip 1 track") as HTMLSelectElement).value,
     ).toBe("audio");
   });
+
+  it("autocompletes reusable Model, Background, Action, Voice, and Music sources via @ in prompts", () => {
+    const now = "2026-12-20T08:00:00.000Z";
+    const episode = createEpisode("Mention Prompt Episode");
+    studio.workspace = {
+      ...createWorkspace(),
+      episodes: [episode],
+      characters: [
+        {
+          id: crypto.randomUUID(),
+          name: "Nova Host",
+          role: "Host",
+          personality: "Curious",
+          visualNotes: "Coral flight jacket",
+          voiceNotes: "Warm alto",
+          color: "#e83b4a",
+          resourceIds: [],
+        },
+      ],
+      resources: [
+        makeResource({
+          title: "Orbital Deck Background",
+          kind: "link",
+          category: "background",
+          notes: "Wide glass observation deck overlooking Earth.",
+          createdAt: now,
+          updatedAt: now,
+        }),
+        makeResource({
+          title: "Zero-G Spin Action",
+          kind: "link",
+          category: "action",
+          notes: "Slow 360-degree float with floating pen.",
+          createdAt: now,
+          updatedAt: now,
+        }),
+      ],
+    };
+
+    render(
+      <EpisodeEditor
+        episode={episode}
+        onClose={vi.fn()}
+        onDirtyChange={vi.fn()}
+        notify={vi.fn()}
+        onProduction={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Flow & Music" }));
+    const shot1 = screen.getByLabelText(
+      "Flow Shot 1 prompt",
+    ) as HTMLTextAreaElement;
+
+    fireEvent.change(shot1, {
+      target: { value: "Inside @Orbital", selectionStart: 15 },
+    });
+    const option = screen.getByRole("option", {
+      name: /@Orbital Deck Background/,
+    });
+    fireEvent.mouseDown(option);
+
+    expect(shot1.value).toBe("Inside @[Orbital Deck Background] ");
+    const taggedRegion = screen.getByLabelText("Tagged reusable sources");
+    expect(
+      within(taggedRegion).getByText("@Orbital Deck Background"),
+    ).toBeTruthy();
+    expect(within(taggedRegion).getByText("Background")).toBeTruthy();
+  });
 });

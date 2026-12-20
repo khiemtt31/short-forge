@@ -722,4 +722,53 @@ test.describe("Phase 2 studio workflows (mocked cloud + mocked daemon)", () => {
     await expect(page.locator(".sf-tour-root")).toHaveCount(0);
     await expect(page.getByText(/Tutorial complete/)).toBeVisible();
   });
+
+  test("stores reusable Background & Action sources in Resources and tags them with @ in Flow prompts", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const { workspace, shortEpisodeId } = buildMockWorkspace();
+    await installMockedCloudAndDaemon(page, workspace);
+
+    await page.goto("/");
+    await page
+      .locator("#studio-navigation")
+      .getByRole("button", { name: "Resource library" })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Resources", exact: true }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Add resource" }).click();
+    await page.getByLabel("Resource title").fill("Mars Crater Background");
+    await page.getByLabel("Category").selectOption("background");
+    await page
+      .getByLabel("Notes & usage guidance")
+      .fill("Red dust horizon with dramatic rim lighting.");
+    await page
+      .locator("dialog.sf-dialog[open]")
+      .getByRole("button", { name: "Add resource" })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Mars Crater Background" }),
+    ).toBeVisible();
+
+    await page.goto(`/?view=ideas&episode=${shortEpisodeId}`);
+    await page.getByRole("tab", { name: "Flow & Music" }).click();
+
+    const shot1 = page.getByLabel("Flow Shot 1 prompt");
+    await shot1.click();
+    await shot1.pressSequentially("Hero standing in @Mars");
+
+    const listbox = page.getByRole("listbox", {
+      name: "Tag reusable source in Flow Shot 1 prompt",
+    });
+    await expect(listbox).toBeVisible();
+    await listbox.getByRole("option", { name: /@Mars Crater Background/ }).click();
+
+    await expect(shot1).toHaveValue("Hero standing in @[Mars Crater Background] ");
+    await expect(
+      page.getByLabel("Tagged reusable sources").getByText("@Mars Crater Background"),
+    ).toBeVisible();
+  });
 });

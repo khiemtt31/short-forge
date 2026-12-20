@@ -230,3 +230,9 @@ Deployment is **not yet verified**. The owner has not supplied/configured produc
 - Upgraded `OnboardingTour` to a 10-step forced-click Short builder tutorial (`New idea` → user-entered title → `Create idea` → user-entered `Opening hook` → `Storyboard` → `Flow & Music` → `Copy Google Flow / Veo prompt pack` → `Rough cut & CapCut` → `Add clip` → `Manifest JSON` export) with a progress bar and `Field` `data-tour` forwarding on multiline inputs.
 - **Verified locally:** `npm run lint` passed, `npm run typecheck` passed, `npm test` passed (`29` files, `243` tests), `npm run build` passed, and `npm run test:e2e` passed (`9` Playwright tests including the 10-step Short build-and-export tutorial verifying a real `.json` download).
 - **Still pending live credentials:** Real billed `GEMINI_API_KEY` calls against Google Veo/Lyria APIs and owner-authenticated Google Flow / Flow Music sessions.
+
+## Reusable sources (`model`, `background`, `action`, `voice`, `music`) & `@` prompt tagging (2026-12-20)
+
+- Added first-class `model`, `background`, and `action` resource/bin categories alongside `character`, `voice`, and `music` in `src/lib/domain.ts` and `src/components/studio/edit-hub.tsx`.
+- Added `MentionField` (`src/components/studio/mention-field.tsx`), providing accessible `@` autocomplete across Characters and Resources in Flow & Music prompts, AI scenes, music cues, and Storyboard beat visual/dialogue/audio fields, with live tagged-source pills and automatic continuity expansion (`appendMentionContext`, `buildGoogleFlowPromptPack`, `buildGoogleFlowMusicPromptPack`).
+- **Verified locally:** `npm run lint` passed, `npm run typecheck` passed, `npm test` passed (`29` files, `245` tests), `npm run build` passed, and `npm run test:e2e` passed (`10` Playwright tests including creating a reusable Background source and tagging it with `@` inside a Flow prompt).

@@ -63,6 +63,8 @@ import {
 
 const binLabels: Record<BinCategory, string> = {
   broll: "B-roll",
+  background: "Backgrounds",
+  action: "Actions",
   sfx: "SFX",
   music: "Music",
   overlay: "Overlays",
@@ -90,6 +92,10 @@ const kindIcons = {
 function inferBinFromPath(relativePath: string): BinCategory {
   const lower = relativePath.toLowerCase();
   if (lower.includes("/broll/") || lower.startsWith("broll/")) return "broll";
+  if (lower.includes("/background") || lower.startsWith("backgrounds/"))
+    return "background";
+  if (lower.includes("/action") || lower.startsWith("actions/"))
+    return "action";
   if (lower.includes("/sfx/") || lower.startsWith("sfx/")) return "sfx";
   if (lower.includes("/music/") || lower.startsWith("music/")) return "music";
   if (lower.includes("/overlay") || lower.startsWith("overlays/"))
@@ -131,6 +137,10 @@ function categoryForBin(bin: BinCategory): Resource["category"] {
       return "sfx";
     case "music":
       return "music";
+    case "background":
+      return "background";
+    case "action":
+      return "action";
     case "character_ref":
       return "character";
     case "voiceover":

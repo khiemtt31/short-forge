@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import {
   aiTakeSchema,
+  appendMentionContext,
   buildGoogleFlowPromptPack,
   type AiProvider,
   type AiScene,
@@ -26,6 +27,7 @@ import {
   toggleIdInList,
   updateItemById,
 } from "./list-utils";
+import { MentionField } from "./mention-field";
 import {
   Button,
   Checkbox,
@@ -219,12 +221,14 @@ export function AiScenesSection({
       return rest;
     });
 
-    const combinedPrompt = scene.negativePrompt?.trim()
-      ? `${scene.prompt.trim()}\nAvoid: ${scene.negativePrompt.trim()}`.slice(
-          0,
-          30000,
-        )
+    const rawCombinedPrompt = scene.negativePrompt?.trim()
+      ? `${scene.prompt.trim()}\nAvoid: ${scene.negativePrompt.trim()}`
       : scene.prompt.trim();
+    const combinedPrompt = appendMentionContext(
+      rawCombinedPrompt,
+      workspace,
+      30000,
+    );
     const durationSeconds = Math.min(
       8,
       Math.max(5, Math.round(scene.targetDurationSec ?? 8)),
@@ -436,6 +440,7 @@ export function AiScenesSection({
               scene={scene}
               index={index}
               aspectRatio={episode.aspectRatio}
+              workspace={workspace}
               resources={workspace.resources}
               statusBanner={veoStatus[scene.id]}
               isVeoBusy={veoBusyId === scene.id}
@@ -477,6 +482,7 @@ function AiSceneCard({
   scene,
   index,
   aspectRatio,
+  workspace,
   resources,
   statusBanner,
   isVeoBusy,
@@ -498,6 +504,7 @@ function AiSceneCard({
   scene: AiScene;
   index: number;
   aspectRatio: string;
+  workspace: Workspace;
   resources: Resource[];
   statusBanner?: VeoBanner;
   isVeoBusy: boolean;
@@ -577,12 +584,12 @@ function AiSceneCard({
         />
       </div>
 
-      <Field
+      <MentionField
         label={`AI scene ${index + 1} prompt`}
-        multiline
         value={scene.prompt}
+        workspace={workspace}
         maxLength={30000}
-        placeholder={`Describe ${aspectRatio} framing, character action, camera motion, lighting, and continuity cues…`}
+        placeholder={`Describe ${aspectRatio} framing, camera motion, lighting, and type @ to tag Models, Backgrounds, Actions, Voices, or Music…`}
         onChange={(prompt) => onUpdate({ prompt })}
       />
       <Field
@@ -628,7 +635,10 @@ function AiSceneCard({
           variant="ghost"
           size="sm"
           onPress={() => {
-            void copyText(scene.prompt, notify);
+            void copyText(
+              appendMentionContext(scene.prompt, workspace),
+              notify,
+            );
           }}
         >
           <Copy size={14} /> Copy scene prompt

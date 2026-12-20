@@ -1,13 +1,14 @@
 "use client";
 
 import { Copy, Plus, Trash2 } from "lucide-react";
-import type {
-  AiScene,
-  AiTake,
-  Episode,
-  MusicCue,
-  RoughCutClip,
-  Workspace,
+import {
+  appendMentionContext,
+  type AiScene,
+  type AiTake,
+  type Episode,
+  type MusicCue,
+  type RoughCutClip,
+  type Workspace,
 } from "@/lib/domain";
 import { AiScenesSection } from "./ai-scenes-panel";
 import {
@@ -16,6 +17,7 @@ import {
   removeItemWithConfirm,
   updateItemById,
 } from "./list-utils";
+import { MentionField } from "./mention-field";
 import { MusicCuesSection } from "./music-panel";
 import { Button, Field, SectionHeading, copyText, type Notify } from "./ui";
 
@@ -162,6 +164,7 @@ export function EpisodePromptsTab({
       {draft.format === "short" ? (
         <ShortPrompts
           dreamina={draft.dreamina}
+          workspace={workspace}
           onChange={updateDreamina}
           notify={notify}
         />
@@ -172,6 +175,7 @@ export function EpisodePromptsTab({
           </summary>
           <ShortPrompts
             dreamina={draft.dreamina}
+            workspace={workspace}
             onChange={updateDreamina}
             notify={notify}
           />
@@ -230,19 +234,22 @@ export function EpisodePromptsTab({
                 maxLength={100}
                 onChange={(label) => updateSegment(segment.id, { label })}
               />
-              <Field
+              <MentionField
                 label={`Scene ${index + 1} prompt`}
-                multiline
                 value={segment.prompt}
+                workspace={workspace}
                 maxLength={30000}
-                placeholder="Describe the scene, target clip length, 16:9 composition, references, camera, dialogue, and how it connects to the next shot."
+                placeholder="Describe the scene, target clip length, 16:9 composition, references, camera, dialogue, and @tag reusable sources…"
                 onChange={(prompt) => updateSegment(segment.id, { prompt })}
               />
               <Button
                 variant="ghost"
                 size="sm"
                 onPress={() => {
-                  void copyText(segment.prompt, notify);
+                  void copyText(
+                    appendMentionContext(segment.prompt, workspace),
+                    notify,
+                  );
                 }}
               >
                 <Copy size={14} /> Copy scene {index + 1}
@@ -257,10 +264,10 @@ export function EpisodePromptsTab({
         </div>
       )}
 
-      <Field
+      <MentionField
         label="Negative prompt & continuity constraints"
-        multiline
         value={draft.dreamina.negativePrompt}
+        workspace={workspace}
         onChange={(negativePrompt) => updateDreamina({ negativePrompt })}
         placeholder="No extra limbs, changing character design, random subtitles, watermarks…"
       />
@@ -295,10 +302,12 @@ export function EpisodePromptsTab({
 
 function ShortPrompts({
   dreamina,
+  workspace,
   onChange,
   notify,
 }: {
   dreamina: Episode["dreamina"];
+  workspace: Workspace;
   onChange: (patch: Partial<Episode["dreamina"]>) => void;
   notify: Notify;
 }) {
@@ -308,18 +317,18 @@ function ShortPrompts({
         <span className="prompt-part">
           Shot 01 <i /> 10 seconds
         </span>
-        <Field
+        <MentionField
           label="Flow Shot 1 prompt"
-          multiline
           value={dreamina.part1}
+          workspace={workspace}
           onChange={(part1) => onChange({ part1 })}
-          placeholder="Establish characters, setting, hook, and action. Specify 9:16 framing, approved reference images, camera movement, and the exact last frame."
+          placeholder="Establish characters, setting, hook, and action. Type @ to tag Models, Backgrounds, Actions, Voices, or Music…"
         />
         <Button
           variant="ghost"
           size="sm"
           onPress={() => {
-            void copyText(dreamina.part1, notify);
+            void copyText(appendMentionContext(dreamina.part1, workspace), notify);
           }}
         >
           <Copy size={14} /> Copy Shot 1
@@ -329,18 +338,18 @@ function ShortPrompts({
         <span className="prompt-part">
           Shot 02 <i /> 10 seconds
         </span>
-        <Field
+        <MentionField
           label="Flow Shot 2 prompt"
-          multiline
           value={dreamina.part2}
+          workspace={workspace}
           onChange={(part2) => onChange({ part2 })}
-          placeholder="Continue from Shot 1’s final frame. Preserve characters, voice, lighting, props, and camera logic. Deliver the reveal and twist."
+          placeholder="Continue from Shot 1’s final frame. Type @ to tag Models, Backgrounds, Actions, Voices, or Music…"
         />
         <Button
           variant="ghost"
           size="sm"
           onPress={() => {
-            void copyText(dreamina.part2, notify);
+            void copyText(appendMentionContext(dreamina.part2, workspace), notify);
           }}
         >
           <Copy size={14} /> Copy Shot 2

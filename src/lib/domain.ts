@@ -43,18 +43,23 @@ export const resourceKinds = [
   "link",
 ] as const;
 export const resourceCategories = [
+  "model",
   "character",
+  "background",
+  "action",
   "voice",
-  "outro",
-  "reference",
   "music",
   "sfx",
+  "outro",
+  "reference",
   "subtitle",
   "thumbnail",
   "other",
 ] as const;
 export const binCategories = [
   "broll",
+  "background",
+  "action",
   "sfx",
   "music",
   "overlay",
@@ -635,8 +640,13 @@ export function getResourceBinCategory(resource: Resource): BinCategory {
       return "sfx";
     case "music":
       return "music";
+    case "model":
     case "character":
       return "character_ref";
+    case "background":
+      return "background";
+    case "action":
+      return "action";
     case "voice":
       return "voiceover";
     case "outro":
@@ -839,6 +849,100 @@ export function buildProductionBrief(
   ].join("\n\n");
 }
 
+export type MentionSource = {
+  id: string;
+  sourceType: "character" | "resource";
+  label: string;
+  categoryLabel: string;
+  detail: string;
+  color?: string;
+};
+
+export function collectMentionableSources(
+  workspace: Workspace,
+): MentionSource[] {
+  const characterSources: MentionSource[] = workspace.characters.map((char) => ({
+    id: char.id,
+    sourceType: "character",
+    label: char.name,
+    categoryLabel: "Character / Model",
+    detail: [char.role, char.visualNotes, char.voiceNotes, char.personality]
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .join(" · "),
+    color: char.color,
+  }));
+
+  const resourceSources: MentionSource[] = workspace.resources.map((res) => ({
+    id: res.id,
+    sourceType: "resource",
+    label: res.title,
+    categoryLabel: res.category
+      .replaceAll("_", " ")
+      .replace(/\b\w/g, (ch) => ch.toUpperCase()),
+    detail: [
+      res.notes,
+      res.localRelativePath ? `Local: ${res.localRelativePath}` : "",
+      res.filename || res.url,
+    ]
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .join(" · "),
+  }));
+
+  return [...characterSources, ...resourceSources];
+}
+
+export function extractPromptMentions(
+  prompt: string,
+  workspace: Workspace,
+): MentionSource[] {
+  if (!prompt) return [];
+  const sources = collectMentionableSources(workspace);
+  const byLowerLabel = new Map<string, MentionSource>();
+  for (const source of sources) {
+    const key = source.label.trim().toLowerCase();
+    if (key && !byLowerLabel.has(key)) {
+      byLowerLabel.set(key, source);
+    }
+  }
+
+  const matched: MentionSource[] = [];
+  const seenIds = new Set<string>();
+  const addMatch = (source: MentionSource | undefined) => {
+    if (source && !seenIds.has(source.id)) {
+      seenIds.add(source.id);
+      matched.push(source);
+    }
+  };
+
+  for (const match of prompt.matchAll(/@\[([^\]]+)\]/g)) {
+    addMatch(byLowerLabel.get(match[1].trim().toLowerCase()));
+  }
+  for (const match of prompt.matchAll(/(?:^|[\s(])@([A-Za-z0-9_-]{2,80})/g)) {
+    addMatch(byLowerLabel.get(match[1].trim().toLowerCase()));
+  }
+  return matched;
+}
+
+export function appendMentionContext(
+  prompt: string,
+  workspace: Workspace,
+  maxLength = 30000,
+): string {
+  const mentions = extractPromptMentions(prompt, workspace);
+  if (!mentions.length) return prompt.slice(0, maxLength);
+  const contextLines = mentions.map((source) =>
+    source.detail
+      ? `- @[${source.label}] (${source.categoryLabel}): ${source.detail}`
+      : `- @[${source.label}] (${source.categoryLabel})`,
+  );
+  return `${prompt}\n\nTagged sources:\n${contextLines.join("\n")}`.slice(
+    0,
+    maxLength,
+  );
+}
+
 export function buildGoogleFlowPromptPack(
   episode: Episode,
   workspace: Workspace,
@@ -850,6 +954,14 @@ export function buildGoogleFlowPromptPack(
     (scene) =>
       scene.provider === "google_flow_veo" || scene.provider === "gemini_api",
   );
+  const promptTexts = [
+    episode.dreamina.part1,
+    episode.dreamina.part2,
+    episode.dreamina.negativePrompt,
+    ...episode.dreamina.segments.map((s) => s.prompt),
+    ...(flowScenes ?? []).flatMap((s) => [s.prompt, s.negativePrompt ?? ""]),
+  ].join("\n");
+  const taggedSources = extractPromptMentions(promptTexts, workspace);
   const sceneLines =
     flowScenes && flowScenes.length > 0
       ? flowScenes.map((scene, index) => {
@@ -882,6 +994,9 @@ export function buildGoogleFlowPromptPack(
     characters.length
       ? `## Character Continuity\n${characters.map((c) => `- ${c.name}: ${c.visualNotes || c.personality}`).join("\n")}`
       : "",
+    taggedSources.length
+      ? `## Tagged Reusable Sources (@mentions)\n${taggedSources.map((s) => `- @[${s.label}] (${s.categoryLabel}): ${s.detail || "No extra notes"}`).join("\n")}`
+      : "",
     `## Scene Prompts\n${sceneLines.join("\n\n")}`,
     episode.dreamina.negativePrompt
       ? `## Global Negative Constraints\n${episode.dreamina.negativePrompt}`
@@ -898,6 +1013,13 @@ export function buildGoogleFlowMusicPromptPack(
 ): string {
   const cues = episode.musicCues ?? [];
   const audioBeats = episode.beats.filter((beat) => beat.audio.trim().length > 0);
+  const taggedSources = extractPromptMentions(
+    [
+      ...cues.map((c) => c.prompt),
+      ...audioBeats.map((b) => b.audio),
+    ].join("\n"),
+    workspace,
+  );
   const cueLines =
     cues.length > 0
       ? cues.map((cue, index) =>
@@ -923,6 +1045,9 @@ export function buildGoogleFlowMusicPromptPack(
     `# Google Flow Music / Lyria Prompt Pack — ${episode.title}`,
     `Channel: ${workspace.channel.name} | Format: ${videoFormatSettings[episode.format].label} (${episode.durationSeconds}s target)`,
     episode.hook ? `Hook energy: ${episode.hook}` : "",
+    taggedSources.length
+      ? `## Tagged Reusable Audio & Sources (@mentions)\n${taggedSources.map((s) => `- @[${s.label}] (${s.categoryLabel}): ${s.detail || "No extra notes"}`).join("\n")}`
+      : "",
     `## Music Cues\n${cueLines.join("\n\n")}`,
     "## Session Boundary\nGenerate tracks in your authorized Google Flow Music session (https://flowmusic.google) or via an optional server-side GEMINI_API_KEY (Lyria API). Save exported MP3/WAV files into episodes/<id>/music/ or link them in Videlity.",
   ]

@@ -210,7 +210,7 @@ export function Resources({ notify }: { notify: Notify }) {
           <h1>Resources</h1>
           <HelpTip
             label="About Resources"
-            text="Private files live in Supabase Storage (up to 100 MB). External links stay with their original provider."
+            text="Store reusable Models, Backgrounds, Actions, Voices, Music, files (up to 100 MB), and links. Tag any item in prompts with @."
           />
           <span className="result-count tabular-nums">{resources.length}</span>
         </div>
@@ -673,7 +673,7 @@ function ResourceDialog({
           multiline
           value={draft.notes}
           onChange={(notes) => set({ notes })}
-          placeholder="What should your future self know? Credits, usage rights, character continuity…"
+          placeholder="Reusable prompt description, visual look, action motion, voice tone, or music feel (auto-included when @tagged in prompts)…"
         />
         <Field
           label="Tags"

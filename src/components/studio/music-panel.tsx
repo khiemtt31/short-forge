@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
+  appendMentionContext,
   buildGoogleFlowMusicPromptPack,
   musicProviders,
   type Episode,
@@ -19,6 +20,7 @@ import {
   type Workspace,
 } from "@/lib/domain";
 import { removeItemWithConfirm, updateItemById } from "./list-utils";
+import { MentionField } from "./mention-field";
 import {
   Button,
   Field,
@@ -129,7 +131,7 @@ export function MusicCuesSection({
         body: JSON.stringify({
           episodeId: episode.id,
           cueId: cue.id,
-          prompt: cue.prompt.trim(),
+          prompt: appendMentionContext(cue.prompt.trim(), workspace, 30000),
           model:
             (cue.targetDurationSec ?? 30) <= 30
               ? "lyria-3-clip-preview"
@@ -301,12 +303,12 @@ export function MusicCuesSection({
                   />
                 </div>
 
-                <Field
+                <MentionField
                   label={`Music cue ${index + 1} prompt`}
-                  multiline
                   value={cue.prompt}
+                  workspace={workspace}
                   maxLength={30000}
-                  placeholder="Genre, tempo, instrumentation, mood, vocal/instrumental direction…"
+                  placeholder="Genre, tempo, instrumentation, mood, vocal/instrumental direction — type @ to tag reusable Music or Voices…"
                   onChange={(prompt) => updateCue(cue.id, { prompt })}
                 />
 
@@ -355,7 +357,10 @@ export function MusicCuesSection({
                     variant="ghost"
                     size="sm"
                     onPress={() => {
-                      void copyText(cue.prompt, notify);
+                      void copyText(
+                        appendMentionContext(cue.prompt, workspace),
+                        notify,
+                      );
                     }}
                   >
                     <Copy size={14} aria-hidden="true" /> Copy cue prompt

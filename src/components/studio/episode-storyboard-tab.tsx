@@ -1,8 +1,9 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import { videoFormatSettings, type Episode } from "@/lib/domain";
+import { videoFormatSettings, type Episode, type Workspace } from "@/lib/domain";
 import { removeItemWithConfirm, updateItemById } from "./list-utils";
+import { MentionField } from "./mention-field";
 import {
   Button,
   Checkbox,
@@ -23,11 +24,13 @@ const BEAT_PALETTE = [
 
 export function EpisodeStoryboardTab({
   draft,
+  workspace,
   timingIssues,
   notify,
   onPatch,
 }: {
   draft: Episode;
+  workspace: Workspace;
   timingIssues: string[];
   notify: Notify;
   onPatch: (patch: Partial<Episode>) => void;
@@ -203,24 +206,26 @@ export function EpisodeStoryboardTab({
                 <Trash2 size={16} />
               </Button>
             </div>
-            <Field
+            <MentionField
               label={`Visual action · ${beat.label}`}
-              multiline
               value={beat.visual}
+              workspace={workspace}
               onChange={(visual) => updateBeat(beat.id, { visual })}
-              placeholder="Camera, action, expressions, and visual continuity…"
+              placeholder="Camera, action, expressions — type @ to tag Models, Backgrounds, or Actions…"
             />
             <div className="form-grid">
-              <Field
+              <MentionField
                 label={`Dialogue · ${beat.label}`}
-                multiline
                 value={beat.dialogue}
+                workspace={workspace}
+                placeholder="Dialogue — type @ to tag Voices or Characters…"
                 onChange={(dialogue) => updateBeat(beat.id, { dialogue })}
               />
-              <Field
+              <MentionField
                 label={`Audio · ${beat.label}`}
-                multiline
                 value={beat.audio}
+                workspace={workspace}
+                placeholder="Music & SFX — type @ to tag Music or SFX…"
                 onChange={(audio) => updateBeat(beat.id, { audio })}
               />
             </div>

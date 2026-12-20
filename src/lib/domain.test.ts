@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  appendMentionContext,
   buildCapCutManifest,
+  buildGoogleFlowMusicPromptPack,
   buildGoogleFlowPromptPack,
   buildProductionBrief,
   buildSrtSubtitles,
   buildTimelineEdl,
   canTransitionRun,
+  collectMentionableSources,
   computeWorkspaceDiff,
   createEpisode,
   episodeSchema,
+  extractPromptMentions,
   getResourceBinCategory,
   getResourceFormatScope,
   MAX_PRODUCTION_BRIEF_LENGTH,
@@ -725,5 +729,110 @@ describe("Phase 2 reference integrity, edit hub, rough-cut, and AI scene contrac
     expect(cleaned.episodes[0].aiScenes?.[0].referenceResourceIds).toEqual([]);
     expect(cleaned.episodes[0].aiScenes?.[0].takes[0].resourceId).toBeUndefined();
     expect(workspaceSchema.safeParse(cleaned).success).toBe(true);
+  });
+
+  it("supports reusable model, background, action, voice, and music sources with @mention extraction and prompt-pack resolution", () => {
+    const { episode, workspace } = productionReady();
+    const now = "2026-12-20T08:00:00.000Z";
+    workspace.resources = [
+      {
+        id: crypto.randomUUID(),
+        title: "Neon Lab Background",
+        kind: "link",
+        category: "background",
+        url: "",
+        notes: "Dark crimson lab with holographic orbital charts.",
+        tags: ["lab", "sci-fi"],
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: crypto.randomUUID(),
+        title: "Zero-G Flip",
+        kind: "link",
+        category: "action",
+        url: "",
+        notes: "Character tumbles backward slowly while dropping a brass wrench.",
+        tags: ["motion"],
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: crypto.randomUUID(),
+        title: "Warm Narrator Voice",
+        kind: "link",
+        category: "voice",
+        url: "",
+        notes: "Crisp upbeat science host cadence.",
+        tags: ["voice"],
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: crypto.randomUUID(),
+        title: "Cosmic Pluck Bed",
+        kind: "link",
+        category: "music",
+        url: "",
+        notes: "118 BPM playful pizzicato synth underscore.",
+        tags: ["music"],
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: crypto.randomUUID(),
+        title: "Astronaut Rig v2",
+        kind: "link",
+        category: "model",
+        url: "",
+        notes: "White retro suit with coral visor reflection.",
+        tags: ["model"],
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+
+    expect(workspaceSchema.safeParse(workspace).success).toBe(true);
+    expect(getResourceBinCategory(workspace.resources[0])).toBe("background");
+    expect(getResourceBinCategory(workspace.resources[1])).toBe("action");
+    expect(getResourceBinCategory(workspace.resources[4])).toBe("character_ref");
+
+    const sources = collectMentionableSources(workspace);
+    expect(sources.map((s) => s.label)).toEqual([
+      "Test character",
+      "Neon Lab Background",
+      "Zero-G Flip",
+      "Warm Narrator Voice",
+      "Cosmic Pluck Bed",
+      "Astronaut Rig v2",
+    ]);
+
+    episode.dreamina.part1 =
+      "@[Astronaut Rig v2] inside @[Neon Lab Background] performing @[Zero-G Flip] narrated by @[Warm Narrator Voice].";
+    episode.musicCues = [
+      {
+        id: crypto.randomUUID(),
+        label: "Hook Bed",
+        provider: "google_flow_music",
+        prompt: "Build around @[Cosmic Pluck Bed] with rising marimba.",
+        notes: "",
+      },
+    ];
+
+    const mentions = extractPromptMentions(episode.dreamina.part1, workspace);
+    expect(mentions).toHaveLength(4);
+
+    const expanded = appendMentionContext(episode.dreamina.part1, workspace);
+    expect(expanded).toContain("Tagged sources:");
+    expect(expanded).toContain("Dark crimson lab with holographic orbital charts.");
+
+    const flowPack = buildGoogleFlowPromptPack(episode, workspace);
+    expect(flowPack).toContain("## Tagged Reusable Sources (@mentions)");
+    expect(flowPack).toContain("@[Neon Lab Background] (Background)");
+    expect(flowPack).toContain("@[Zero-G Flip] (Action)");
+
+    const musicPack = buildGoogleFlowMusicPromptPack(episode, workspace);
+    expect(musicPack).toContain("## Tagged Reusable Audio & Sources (@mentions)");
+    expect(musicPack).toContain("@[Cosmic Pluck Bed] (Music)");
   });
 });

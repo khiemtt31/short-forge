@@ -15,6 +15,10 @@
   "scripts": {
     "predev": "npm run env:check -- --mode=development",
     "dev": "next dev",
+    "dev:start": "node scripts/dev-ctl.mjs start",
+    "dev:stop": "node scripts/dev-ctl.mjs stop",
+    "dev:restart": "node scripts/dev-ctl.mjs restart",
+    "dev:status": "node scripts/dev-ctl.mjs status",
     "prebuild": "npm run env:check -- --mode=production --require-cloud",
     "build": "next build",
     "start": "next start",

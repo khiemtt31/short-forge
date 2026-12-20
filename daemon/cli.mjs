@@ -4,7 +4,7 @@ import { chmod, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { createDaemonServer } from "./server.mjs";
+import { createDaemonServer, DEFAULT_ALLOWED_ORIGINS } from "./server.mjs";
 
 const DEFAULT_PORT = 47821;
 

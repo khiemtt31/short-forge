@@ -21,16 +21,27 @@ Requires **Node.js 22** (`.nvmrc`) and `npm`. Optional local video processing al
 ```sh
 npm install
 cp .virtual.env .env.local   # Add your Supabase URL, keys, and OWNER_EMAIL
-npm run dev
+npm run dev                  # Interactive foreground Next.js dev server
 ```
 
-To use the **Local Companion Daemon** (files over `100 MiB` up to `50 GiB`, FFmpeg proxy/rough-cut rendering, and two-layer CapCut export packages) from either localhost or production:
+Or manage background dev services with `./dev.sh` (validates `.env*`, tracks PIDs/ports in `.artifacts/dev/`, and redacts sensitive tokens from logs):
+
+```sh
+./dev.sh start               # Start Next.js dev server in background (default port 3000)
+./dev.sh start --daemon      # Start Next.js + Local Companion Daemon together
+./dev.sh status              # Show running/stopped status, PIDs, URLs, and log paths
+./dev.sh logs                # Print redacted web/daemon logs (add --follow to stream)
+./dev.sh restart             # Restart managed services cleanly (preserves daemon state)
+./dev.sh stop                # Stop all managed dev services and child workers
+```
+
+To run the **Local Companion Daemon** standalone (files over `100 MiB` up to `50 GiB`, FFmpeg proxy/rough-cut rendering, and two-layer CapCut export packages) from either localhost or production:
 
 ```sh
 npm run daemon -- --app-url=https://videlity.vercel.app
 ```
 
-Copy the loopback URL (`http://127.0.0.1:47821`) and pairing token printed by the daemon into **Studio → Channel & settings**.
+Copy the loopback URL (`http://127.0.0.1:47821`) and pairing token (`~/.videlity-daemon/token`, mode `0600`) into **Studio → Channel & settings**.
 
 ## Key capabilities
 

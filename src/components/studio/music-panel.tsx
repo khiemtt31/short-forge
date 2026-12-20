@@ -26,6 +26,7 @@ import {
   Field,
   SectionHeading,
   SelectField,
+  Tooltip,
   copyText,
   errorText,
   humanize,
@@ -195,44 +196,61 @@ export function MusicCuesSection({
   return (
     <div className="form-section music-cues">
       <SectionHeading
-        title="Google Flow Music / Lyria"
+        title="Music"
         info="Copy a music prompt pack for your authorized Google Flow Music session (flowmusic.google), or call the optional server-only Gemini Lyria API when GEMINI_API_KEY is configured."
         action={
-          <div className="button-row">
-            <a
-              className="button button-sm button-ghost"
-              href="https://flowmusic.google"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Open Flow Music <ExternalLink size={14} aria-hidden="true" />
-            </a>
+          <div className="button-row single-row-actions">
+            <Tooltip label="Open Flow Music">
+              <a
+                className="button button-sm button-ghost icon-action-btn"
+                href="https://flowmusic.google"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Open Flow Music"
+              >
+                <ExternalLink size={15} aria-hidden="true" />
+              </a>
+            </Tooltip>
+            <Tooltip label="Copy music prompt pack" align="right">
+              <Button
+                variant="ghost"
+                size="sm"
+                isIconOnly
+                aria-label="Copy music prompt pack"
+                onPress={() => {
+                  void copyText(
+                    buildGoogleFlowMusicPromptPack(episode, workspace),
+                    notify,
+                  );
+                }}
+              >
+                <Copy size={15} aria-hidden="true" />
+              </Button>
+            </Tooltip>
             <Button
               variant="secondary"
               size="sm"
-              onPress={() => {
-                void copyText(
-                  buildGoogleFlowMusicPromptPack(episode, workspace),
-                  notify,
-                );
-              }}
-            >
-              <Copy size={14} aria-hidden="true" /> Copy music prompt pack
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
+              aria-label="Add music cue"
               isDisabled={cues.length >= 100}
               onPress={addCue}
             >
-              <Plus size={14} aria-hidden="true" /> Add music cue
+              <Plus size={14} aria-hidden="true" /> Add
             </Button>
           </div>
         }
       />
 
       {!cues.length ? (
-        <p className="inline-empty">No music cues yet.</p>
+        <div className="inline-empty-action">
+          <Button
+            variant="ghost"
+            size="sm"
+            isDisabled={cues.length >= 100}
+            onPress={addCue}
+          >
+            <Plus size={15} aria-hidden="true" /> Add cue
+          </Button>
+        </div>
       ) : (
         <div className="ai-scene-list">
           {cues.map((cue, index) => {

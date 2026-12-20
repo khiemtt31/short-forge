@@ -15,6 +15,7 @@ import {
   type MentionSource,
   type Workspace,
 } from "@/lib/domain";
+import { HelpTip } from "./ui";
 
 type TriggerState = {
   start: number;
@@ -49,6 +50,8 @@ export function MentionField({
   maxLength = 30000,
   rows = 4,
   hint,
+  info,
+  infoLabel,
   "data-tour": dataTour,
 }: {
   label: string;
@@ -59,6 +62,8 @@ export function MentionField({
   maxLength?: number;
   rows?: number;
   hint?: string;
+  info?: string;
+  infoLabel?: string;
   "data-tour"?: string;
 }) {
   const inputId = useId();
@@ -151,7 +156,10 @@ export function MentionField({
   return (
     <div className="sf-field sf-mention-wrap">
       <div className="sf-mention-label-row">
-        <label htmlFor={inputId}>{label}</label>
+        <span className="sf-label-with-tip">
+          <label htmlFor={inputId}>{label}</label>
+          {info && <HelpTip label={infoLabel || `About ${label}`} text={info} />}
+        </span>
         <span className="sf-mention-hint" aria-hidden="true">
           <AtSign size={11} /> tag sources
         </span>

@@ -260,6 +260,25 @@ export function HelpTip({
   );
 }
 
+export function Tooltip({
+  label,
+  children,
+  align = "center",
+}: {
+  label: string;
+  children: ReactNode;
+  align?: "left" | "center" | "right";
+}) {
+  return (
+    <span className={`sf-tooltip sf-tooltip-${align}`}>
+      {children}
+      <span className="sf-tooltip-bubble" role="presentation">
+        {label}
+      </span>
+    </span>
+  );
+}
+
 export function SectionHeading({
   eyebrow,
   title,
@@ -275,7 +294,7 @@ export function SectionHeading({
 }) {
   return (
     <div className="section-heading">
-      <div>
+      <div className="section-heading-main">
         {eyebrow && <span className="eyebrow">{eyebrow}</span>}
         <div className="heading-with-tip">
           <h2>{title}</h2>
@@ -283,7 +302,7 @@ export function SectionHeading({
         </div>
         {description && <p>{description}</p>}
       </div>
-      {action}
+      {action && <div className="section-heading-actions">{action}</div>}
     </div>
   );
 }

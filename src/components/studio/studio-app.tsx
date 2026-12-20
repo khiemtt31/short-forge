@@ -19,6 +19,8 @@ import {
   LogOut,
   Menu,
   Music,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Radio,
   RefreshCw,
@@ -204,6 +206,7 @@ function StudioApp() {
   const dirtyRef = useRef(false);
   const episodesRef = useRef(studio.workspace.episodes);
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const sidebarRef = useRef<HTMLElement>(null);
   const [newEpisode, setNewEpisode] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -510,7 +513,9 @@ function StudioApp() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="sf-studio">
+      <div
+        className={`sf-studio ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}
+      >
         <a className="skip-link" href="#main-content">
           Skip to content
         </a>
@@ -527,11 +532,13 @@ function StudioApp() {
         <StudioSidebar
           sidebarRef={sidebarRef}
           mobileMenu={mobileMenu}
+          collapsed={sidebarCollapsed}
           view={view}
           channelName={studio.workspace.channel.name}
           userEmail={studio.user?.email}
           hasActiveRuns={hasActiveRuns}
           busy={busy}
+          onToggleCollapse={() => setSidebarCollapsed((value) => !value)}
           onCloseMobile={() => setMobileMenu(false)}
           onNavigate={navigate}
           onSignOut={handleSignOut}
@@ -685,7 +692,7 @@ function StudioApp() {
               if (tourStep !== null && tourStep <= 2) {
                 setTourStep(3);
               }
-              notify("New idea added. Make it a good one.");
+              notify("Episode created.");
             }}
             notify={notify}
           />
@@ -764,40 +771,82 @@ function StudioApp() {
 function StudioSidebar({
   sidebarRef,
   mobileMenu,
+  collapsed,
   view,
   channelName,
   userEmail,
   hasActiveRuns,
   busy,
+  onToggleCollapse,
   onCloseMobile,
   onNavigate,
   onSignOut,
 }: {
   sidebarRef: RefObject<HTMLElement | null>;
   mobileMenu: boolean;
+  collapsed: boolean;
   view: View;
   channelName: string;
   userEmail?: string;
   hasActiveRuns: boolean;
   busy: boolean;
+  onToggleCollapse: () => void;
   onCloseMobile: () => void;
   onNavigate: (next: View) => void;
   onSignOut: () => void;
 }) {
+  const [railTip, setRailTip] = useState<{
+    label: string;
+    top: number;
+    left: number;
+  } | null>(null);
+  const railMode = collapsed && !mobileMenu;
+
+  const showRailTip = (label: string, element: HTMLElement | null) => {
+    if (!railMode || !element) return;
+    const rect = element.getBoundingClientRect();
+    setRailTip({
+      label,
+      top: rect.top + rect.height / 2,
+      left: rect.right + 10,
+    });
+  };
+
+  const hideRailTip = () => setRailTip(null);
+
   return (
     <aside
       ref={sidebarRef}
       id="studio-navigation"
-      className={`sf-sidebar ${mobileMenu ? "is-open" : ""}`}
+      className={`sf-sidebar ${railMode ? "is-collapsed" : ""} ${mobileMenu ? "is-open" : ""}`}
       aria-label="Main navigation"
     >
       <div className="sidebar-brand">
         <Brand
+          compact={railMode}
           onNavigate={(event) => {
             event.preventDefault();
             onNavigate("overview");
           }}
         />
+        <Button
+          className="desktop-only sidebar-collapse-btn"
+          isIconOnly
+          variant="ghost"
+          size="sm"
+          aria-label={railMode ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!railMode}
+          onPress={() => {
+            hideRailTip();
+            onToggleCollapse();
+          }}
+        >
+          {railMode ? (
+            <PanelLeftOpen size={17} aria-hidden="true" />
+          ) : (
+            <PanelLeftClose size={17} aria-hidden="true" />
+          )}
+        </Button>
         <Button
           className="mobile-only"
           isIconOnly
@@ -809,31 +858,41 @@ function StudioSidebar({
         </Button>
       </div>
 
-      <div className="channel-switch">
+      <div
+        className="channel-switch"
+        onMouseEnter={(event) => showRailTip(channelName, event.currentTarget)}
+        onMouseLeave={hideRailTip}
+      >
         <div className="channel-avatar" aria-hidden="true">
           op
           <span />
         </div>
-        <div>
+        <div className="sidebar-label-wrap">
           <strong>{channelName}</strong>
-          <span>Private studio</span>
         </div>
       </div>
 
       <nav>
         {NAVIGATION.map((item, index) => (
           <div key={item.id}>
-            {(index === 0 || item.group !== NAVIGATION[index - 1].group) && (
-              <span className="nav-group">{item.group}</span>
+            {index > 0 && item.group !== NAVIGATION[index - 1].group && (
+              <hr className="nav-divider" aria-hidden="true" />
             )}
             <button
               type="button"
               className={`nav-item ${view === item.id ? "active" : ""}`}
+              aria-label={item.label}
               onClick={() => onNavigate(item.id)}
+              onMouseEnter={(event) =>
+                showRailTip(item.label, event.currentTarget)
+              }
+              onFocus={(event) => showRailTip(item.label, event.currentTarget)}
+              onMouseLeave={hideRailTip}
+              onBlur={hideRailTip}
               aria-current={view === item.id ? "page" : undefined}
             >
               <item.icon size={18} strokeWidth={1.65} aria-hidden="true" />
-              <span>{item.label}</span>
+              <span className="nav-item-label">{item.label}</span>
               {item.id === "production" && hasActiveRuns && (
                 <i className="live-dot" aria-hidden="true" />
               )}
@@ -842,17 +901,29 @@ function StudioSidebar({
         ))}
       </nav>
 
+      <hr className="nav-divider" aria-hidden="true" />
+
       <div className="sidebar-external" aria-label="External AI studios">
-        <span className="nav-group">GOOGLE STUDIOS</span>
         <a
           className="nav-item"
           href="https://flow.google"
           target="_blank"
           rel="noopener noreferrer"
+          aria-label="Google Flow"
+          onMouseEnter={(event) =>
+            showRailTip("Google Flow", event.currentTarget)
+          }
+          onFocus={(event) => showRailTip("Google Flow", event.currentTarget)}
+          onMouseLeave={hideRailTip}
+          onBlur={hideRailTip}
         >
           <Sparkles size={17} strokeWidth={1.65} aria-hidden="true" />
-          <span>Google Flow</span>
-          <ExternalLink size={12} className="nav-ext-icon" aria-hidden="true" />
+          <span className="nav-item-label">Google Flow</span>
+          <ExternalLink
+            size={12}
+            className="nav-ext-icon"
+            aria-hidden="true"
+          />
         </a>
         <a
           className="nav-item"
@@ -860,20 +931,36 @@ function StudioSidebar({
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Google Flow Music"
+          onMouseEnter={(event) =>
+            showRailTip("Flow Music", event.currentTarget)
+          }
+          onFocus={(event) => showRailTip("Flow Music", event.currentTarget)}
+          onMouseLeave={hideRailTip}
+          onBlur={hideRailTip}
         >
           <Music size={17} strokeWidth={1.65} aria-hidden="true" />
-          <span>Flow Music</span>
-          <ExternalLink size={12} className="nav-ext-icon" aria-hidden="true" />
+          <span className="nav-item-label">Flow Music</span>
+          <ExternalLink
+            size={12}
+            className="nav-ext-icon"
+            aria-hidden="true"
+          />
         </a>
       </div>
 
       <div className="sidebar-bottom">
         <div className="account">
-          <div className="account-avatar" aria-hidden="true">
+          <div
+            className="account-avatar"
+            aria-hidden="true"
+            onMouseEnter={(event) =>
+              userEmail && showRailTip(userEmail, event.currentTarget)
+            }
+            onMouseLeave={hideRailTip}
+          >
             {userEmail?.slice(0, 1).toUpperCase() || "Y"}
           </div>
-          <div>
-            <strong>Personal studio</strong>
+          <div className="sidebar-label-wrap">
             <span>{userEmail}</span>
           </div>
           {userEmail && (
@@ -883,12 +970,30 @@ function StudioSidebar({
               aria-label="Sign out"
               isDisabled={busy}
               onPress={onSignOut}
+              onMouseEnter={(event) =>
+                showRailTip("Sign out", event.currentTarget as HTMLElement)
+              }
+              onFocus={(event) =>
+                showRailTip("Sign out", event.currentTarget as HTMLElement)
+              }
+              onMouseLeave={hideRailTip}
+              onBlur={hideRailTip}
             >
               <LogOut size={16} aria-hidden="true" />
             </Button>
           )}
         </div>
       </div>
+
+      {railMode && railTip && (
+        <div
+          className="sf-rail-tooltip"
+          role="tooltip"
+          style={{ top: railTip.top, left: railTip.left }}
+        >
+          {railTip.label}
+        </div>
+      )}
     </aside>
   );
 }
@@ -1016,8 +1121,10 @@ function StudioTopbar({
 }
 
 function Brand({
+  compact = false,
   onNavigate,
 }: {
+  compact?: boolean;
   onNavigate?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   return (
@@ -1040,9 +1147,11 @@ function Brand({
         </svg>
         <i />
       </span>
-      <span>
-        vid<span className="brand-light">elity</span>
-      </span>
+      {!compact && (
+        <span className="brand-text">
+          vid<span className="brand-light">elity</span>
+        </span>
+      )}
     </Link>
   );
 }
@@ -1485,8 +1594,8 @@ function NewEpisodeDialog({
 
   return (
     <Dialog
-      title="Every video starts somewhere."
-      description="A working title is all you need. The details can follow."
+      title="New idea"
+      description="Enter a working title and format."
       onClose={requestClose}
       busy={isSaving}
     >
